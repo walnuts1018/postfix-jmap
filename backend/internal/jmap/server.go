@@ -356,7 +356,7 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		ct = "application/octet-stream"
 	}
 
-	digest, size, err := s.s3Store.Put(r.Context(), data, ct)
+	digest, size, err := s.s3Store.PutProtected(r.Context(), s.db, data, ct)
 	if err != nil {
 		http.Error(w, "failed to store blob", http.StatusInternalServerError)
 		return

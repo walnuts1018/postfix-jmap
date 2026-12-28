@@ -324,9 +324,10 @@ func runWorker(ctx context.Context, cfg config.Config) error {
 	outbox := worker.NewOutboxPoller(db, pubCh, cfg.OutboxPollPeriod, metrics)
 	delivery := worker.NewDeliveryWorker(db, s3Store, cfg.PostfixRelayAddr, cfg.MailDomain, subCh, metrics)
 
-	slog.Warn("blob garbage collection disabled until writes and deletion are synchronized")
+	blobGC := worker.NewBlobGC(db, s3Store, 6*time.Hour, 24*time.Hour)
 	slog.Info("starting worker", "relay", cfg.PostfixRelayAddr)
 	g, gctx := errgroup.WithContext(ctx)
+	g.Go(func() error { return blobGC.Run(gctx) })
 	g.Go(func() error { return outbox.Run(gctx) })
 	g.Go(func() error { return delivery.Run(gctx) })
 	return g.Wait()

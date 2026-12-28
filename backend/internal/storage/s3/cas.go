@@ -14,6 +14,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/walnuts1018/postfix-jmap/internal/storage/postgres"
 )
 
 // Store implements Content-Addressable Blob storage backed by SeaweedFS (S3 API).
@@ -77,10 +78,15 @@ func ObjectKey(hexDigest string) string {
 	return "blobs/" + hexDigest[:2] + "/" + hexDigest
 }
 
+// Digest returns the SHA-256 hex digest used as the CAS object identity.
+func Digest(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
 // Put writes data idempotently using its SHA-256 hex digest and returns the digest and size.
 func (s *Store) Put(ctx context.Context, data []byte, contentType string) (string, int64, error) {
-	sum := sha256.Sum256(data)
-	digest := hex.EncodeToString(sum[:])
+	digest := Digest(data)
 	key := ObjectKey(digest)
 	size := int64(len(data))
 
@@ -104,6 +110,24 @@ func (s *Store) Put(ctx context.Context, data []byte, contentType string) (strin
 	})
 	if err != nil {
 		return "", 0, fmt.Errorf("s3 put object %s: %w", key, err)
+	}
+	return digest, size, nil
+}
+
+// PutProtected refreshes metadata before writing a CAS object while holding the same digest lock as BlobGC.
+func (s *Store) PutProtected(ctx context.Context, db *postgres.DB, data []byte, contentType string) (string, int64, error) {
+	digest := Digest(data)
+	var size int64
+	err := db.WithBlobLock(ctx, digest, func() error {
+		if err := db.RegisterBlobMeta(ctx, digest, contentType, int64(len(data))); err != nil {
+			return err
+		}
+		_, writtenSize, err := s.Put(ctx, data, contentType)
+		size = writtenSize
+		return err
+	})
+	if err != nil {
+		return "", 0, err
 	}
 	return digest, size, nil
 }

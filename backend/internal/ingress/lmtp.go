@@ -121,7 +121,7 @@ func (b *LMTPBackend) Deliver(ctx context.Context, raw []byte, recipients []doma
 		return nil
 	}
 
-	rawDigest, rawSize, err := b.s3Store.Put(ctx, raw, "message/rfc822")
+	rawDigest, rawSize, err := b.s3Store.PutProtected(ctx, b.db, raw, "message/rfc822")
 	if err != nil {
 		return err
 	}
@@ -138,7 +138,7 @@ func (b *LMTPBackend) Deliver(ctx context.Context, raw []byte, recipients []doma
 		ct     string
 	}, 0, len(parsed.Attachments))
 	for _, att := range parsed.Attachments {
-		d, sz, err := b.s3Store.Put(ctx, att.Data, att.ContentType)
+		d, sz, err := b.s3Store.PutProtected(ctx, b.db, att.Data, att.ContentType)
 		if err != nil {
 			return err
 		}

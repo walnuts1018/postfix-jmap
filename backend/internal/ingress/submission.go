@@ -190,7 +190,7 @@ func (s *submissionSession) Data(r io.Reader) error {
 		}
 	}
 
-	digest, size, err := s.backend.s3Store.Put(ctx, raw, "message/rfc822")
+	digest, size, err := s.backend.s3Store.PutProtected(ctx, s.backend.db, raw, "message/rfc822")
 	if err != nil {
 		return err
 	}

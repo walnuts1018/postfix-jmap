@@ -446,7 +446,7 @@ func (s *Server) emailSet(ctx context.Context, p domain.Principal, args map[stri
 				continue
 			}
 
-			digest, size, err := s.s3Store.Put(ctx, rawBytes, "message/rfc822")
+			digest, size, err := s.s3Store.PutProtected(ctx, s.db, rawBytes, "message/rfc822")
 			if err != nil {
 				notCreated[clientID] = SetError{Type: "serverFail", Description: err.Error()}
 				continue
@@ -460,7 +460,7 @@ func (s *Server) emailSet(ctx context.Context, p domain.Principal, args map[stri
 			parsed, _ := mailmime.Parse(rawBytes)
 			for i := range parsed.Attachments {
 				att := parsed.Attachments[i]
-				aDigest, aSize, err := s.s3Store.Put(ctx, att.Data, att.ContentType)
+				aDigest, aSize, err := s.s3Store.PutProtected(ctx, s.db, att.Data, att.ContentType)
 				if err != nil {
 					continue
 				}

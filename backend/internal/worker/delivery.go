@@ -214,7 +214,7 @@ func (w *DeliveryWorker) insertDSN(ctx context.Context, sub domain.EmailSubmissi
 	if err != nil {
 		return
 	}
-	digest, size, err := w.s3Store.Put(ctx, raw, "message/rfc822")
+	digest, size, err := w.s3Store.PutProtected(ctx, w.db, raw, "message/rfc822")
 	if err != nil {
 		return
 	}
