@@ -315,6 +315,14 @@ func (s *Server) emailSet(ctx context.Context, p domain.Principal, args map[stri
 		return *errInv
 	}
 
+	mailboxes, err := s.db.ListMailboxes(ctx, acct.ID, nil)
+	if err != nil {
+		return errorInvocation(callID, "serverFail", err.Error())
+	}
+	validMailboxes := make(map[string]struct{}, len(mailboxes))
+	for _, mailbox := range mailboxes {
+		validMailboxes[mailbox.ID] = struct{}{}
+	}
 	tx, err := s.db.BeginTx(ctx)
 	if err != nil {
 		return errorInvocation(callID, "serverFail", err.Error())
@@ -348,6 +356,16 @@ func (s *Server) emailSet(ctx context.Context, p domain.Principal, args map[stri
 				if b, ok := enabled.(bool); ok && b {
 					mailboxIDs = append(mailboxIDs, resolveCreationID(id, createdIDs))
 				}
+			}
+			valid := len(mailboxIDs) > 0
+			for _, id := range mailboxIDs {
+				if _, ok := validMailboxes[id]; !ok {
+					valid = false
+				}
+			}
+			if !valid {
+				notCreated[clientID] = SetError{Type: "invalidProperties", Description: "invalid mailboxIds"}
+				continue
 			}
 			kwMap := getMapArg(obj, "keywords")
 			var keywords []string
@@ -507,6 +525,27 @@ func (s *Server) emailSet(ctx context.Context, p domain.Principal, args map[stri
 			patch, ok := rawPatch.(map[string]any)
 			if !ok {
 				notUpdated[id] = SetError{Type: "invalidPatch"}
+				continue
+			}
+			valid := true
+			if values, ok := patch["mailboxIds"].(map[string]any); ok {
+				for mailboxID, enabled := range values {
+					if enabled == true {
+						if _, exists := validMailboxes[mailboxID]; !exists {
+							valid = false
+						}
+					}
+				}
+			}
+			for key, enabled := range patch {
+				if mailboxID, ok := strings.CutPrefix(key, "mailboxIds/"); ok && enabled == true {
+					if _, exists := validMailboxes[mailboxID]; !exists {
+						valid = false
+					}
+				}
+			}
+			if !valid {
+				notUpdated[id] = SetError{Type: "invalidProperties", Description: "invalid mailboxIds"}
 				continue
 			}
 			if err := applyEmailPatch(ctx, s.db, tx, acct.ID, id, newModseq, patch); err != nil {
@@ -726,7 +765,7 @@ func firstNonEmpty(vals ...string) string {
 
 // applyEmailPatch updates mailboxIds and keywords on an email inside tx using JMAP JSON patch semantics.
 func applyEmailPatch(ctx context.Context, db *postgres.DB, tx bob.Executor, accountID, emailID string, modseq int64, patch map[string]any) error {
-	emails, _, err := db.GetEmails(ctx, accountID, []string{emailID})
+	emails, _, err := postgres.GetEmailsTx(ctx, tx, accountID, []string{emailID})
 	if err != nil || len(emails) == 0 {
 		return postgres.ErrNotFound
 	}

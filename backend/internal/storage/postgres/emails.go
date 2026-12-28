@@ -142,6 +142,10 @@ func InsertEmailTx(ctx context.Context, exec bob.Executor, p InsertEmailParams) 
 
 // GetEmails fetches emails by ID for an account, preserving requested order in the returned list.
 func (db *DB) GetEmails(ctx context.Context, accountID string, ids []string) ([]domain.Email, []string, error) {
+	return GetEmailsTx(ctx, db.bobDB, accountID, ids)
+}
+
+func GetEmailsTx(ctx context.Context, exec bob.Executor, accountID string, ids []string) ([]domain.Email, []string, error) {
 	acctUUID, err := parseUUID(accountID)
 	if err != nil {
 		return nil, nil, err
@@ -161,7 +165,7 @@ func (db *DB) GetEmails(ctx context.Context, accountID string, ids []string) ([]
 		models.SelectWhere.Emails.DeletedModseq.IsNull(),
 		models.SelectWhere.Emails.ID.In(uuids...),
 		models.SelectThenLoad.Email.Mailboxes(),
-	).All(ctx, db.bobDB)
+	).All(ctx, exec)
 	if err != nil {
 		return nil, nil, err
 	}
