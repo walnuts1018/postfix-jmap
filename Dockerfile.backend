@@ -3,7 +3,6 @@ FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d545147393d9f53226b
 WORKDIR /src
 RUN --mount=type=bind,source=backend/go.mod,target=/src/go.mod \
     --mount=type=bind,source=backend/go.sum,target=/src/go.sum \
-    --mount=type=cache,id=walnuts-mail-gomod,target=/go/pkg/mod,sharing=locked \
     go mod download
 
 FROM dependencies AS build
@@ -11,7 +10,6 @@ ARG TARGETOS
 ARG TARGETARCH
 RUN --network=none \
     --mount=type=bind,source=backend,target=/src,ro \
-    --mount=type=cache,id=walnuts-mail-gomod,target=/go/pkg/mod,sharing=locked \
     --mount=type=cache,id=walnuts-mail-gobuild-${TARGETOS}-${TARGETARCH},target=/root/.cache/go-build,sharing=locked \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -mod=readonly -trimpath -o /out/walnuts-mail ./cmd/walnuts-mail
