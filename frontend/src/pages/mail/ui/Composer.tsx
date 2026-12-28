@@ -1,8 +1,8 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Paperclip, Send, X } from "lucide-react";
 import { type DragEvent, type SyntheticEvent, useEffect, useId, useState } from "react";
 
-import { type JMAPMailbox, type MailAccount, saveDraft, sendEmail, uploadBlob } from "#/shared/api";
+import { type MailAccount, listMailboxes, saveDraft, sendEmail, uploadBlob } from "#/shared/api";
 import { formatBytes } from "#/shared/lib";
 import { Button, Dialog, Input } from "#/shared/ui";
 
@@ -17,7 +17,6 @@ export interface ComposerProps {
   open: boolean;
   accounts: MailAccount[];
   defaultAccountId: string;
-  mailboxes: JMAPMailbox[];
   initialTo?: string;
   initialSubject?: string;
   initialBody?: string;
@@ -29,7 +28,6 @@ export function Composer({
   open,
   accounts,
   defaultAccountId,
-  mailboxes,
   initialTo = "",
   initialSubject = "",
   initialBody = "",
@@ -50,6 +48,11 @@ export function Composer({
   const bodyId = useId();
 
   const activeAccount = accounts.find((a) => a.id === fromAccountId) ?? accounts[0];
+  const { data: mailboxes = [] } = useQuery({
+    queryKey: ["mailboxes", fromAccountId],
+    queryFn: () => listMailboxes(fromAccountId),
+    enabled: Boolean(fromAccountId),
+  });
   const draftMailbox = mailboxes.find((m) => m.role === "drafts");
   const sentMailbox = mailboxes.find((m) => m.role === "sent");
 
@@ -158,7 +161,10 @@ export function Composer({
             <select
               id={fromId}
               value={fromAccountId}
-              onChange={(e) => setFromAccountId(e.target.value)}
+              onChange={(e) => {
+                setFromAccountId(e.target.value);
+                setAttachments([]);
+              }}
               className="h-9 w-full rounded-md border border-border bg-surface px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent"
             >
               {accounts.map((a) => (

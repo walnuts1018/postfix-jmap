@@ -348,17 +348,18 @@ export function MailPage() {
         onCreated={(acct) => setSelectedAccountId(acct.id)}
       />
 
-      <Composer
-        open={composeOpen}
-        accounts={accounts}
-        defaultAccountId={activeAccountId}
-        mailboxes={mailboxes}
-        initialTo={composeDefaults.to}
-        initialSubject={composeDefaults.subject}
-        initialBody={composeDefaults.body}
-        onClose={() => setComposeOpen(false)}
-        onSent={invalidateMail}
-      />
+      {composeOpen ? (
+        <Composer
+          open={composeOpen}
+          accounts={accounts}
+          defaultAccountId={activeAccountId}
+          initialTo={composeDefaults.to}
+          initialSubject={composeDefaults.subject}
+          initialBody={composeDefaults.body}
+          onClose={() => setComposeOpen(false)}
+          onSent={invalidateMail}
+        />
+      ) : null}
     </div>
   );
 }
