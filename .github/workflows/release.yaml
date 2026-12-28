@@ -1,0 +1,105 @@
+name: Release
+run-name: Release ${{ inputs.release_tag || 'next patch' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release Tag (e.g. 1.2.3). Empty uses the next patch tag after the latest stable X.Y.Z tag (or 0.1.0 if none exists)."
+        required: false
+        type: string
+      release_type:
+        description: GitHub Release type
+        required: true
+        default: latest
+        type: choice
+        options:
+          - none
+          - pre-release
+          - latest
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  prepare-release:
+    name: Validate and prepare draft release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      release_tag: ${{ steps.release-target.outputs.release_tag }}
+    steps:
+      - name: Check out release tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate default branch
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
+            echo "Release workflows must run from the default branch ($DEFAULT_BRANCH)." >&2
+            exit 1
+          fi
+
+      - name: Resolve and validate tag
+        id: release-target
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RELEASE_TAG" ]; then
+            latest_tag="$(git tag --list | grep -E '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sort -V | tail -n 1 || true)"
+            if [ -z "$latest_tag" ]; then
+              RELEASE_TAG="0.1.0"
+            else
+              IFS=. read -r major minor patch <<< "$latest_tag"
+              RELEASE_TAG="${major}.${minor}.$((patch + 1))"
+            fi
+          fi
+
+          [[ "$RELEASE_TAG" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]]
+          git check-ref-format --allow-onelevel "refs/tags/$RELEASE_TAG"
+
+          if git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
+            tag_revision="$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")"
+            drafts="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$RELEASE_TAG\" and .draft == true) | .id" | wc -l | tr -d ' ')"
+            if [ "$tag_revision" != "$GITHUB_SHA" ] || [ "$drafts" -eq 0 ]; then
+              echo "Tag $RELEASE_TAG already exists without a draft release for this revision." >&2
+              exit 1
+            fi
+          fi
+
+          echo "release_tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Create or reuse draft release
+        if: inputs.release_type != 'none'
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: ${{ steps.release-target.outputs.release_tag }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          draft: true
+          make_latest: false
+
+  artifacts:
+    name: Build and publish image artifacts
+    needs: prepare-release
+    uses: ./.github/workflows/release-artifacts.yaml
+    permissions:
+      contents: write
+      packages: write
+    with:
+      revision: ${{ github.sha }}
+      release_tag: ${{ needs.prepare-release.outputs.release_tag }}
+      release_type: ${{ inputs.release_type }}
