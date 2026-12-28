@@ -19,6 +19,11 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
+	"github.com/stephenafamo/bob"
+	"github.com/stephenafamo/bob/dialect/psql"
+	"github.com/stephenafamo/bob/dialect/psql/sm"
+	bobpgx "github.com/stephenafamo/bob/drivers/pgx"
+	"github.com/stephenafamo/scan"
 	"github.com/valkey-io/valkey-go"
 	"golang.org/x/sync/errgroup"
 
@@ -340,6 +345,26 @@ func runMigrate(ctx context.Context, cfg config.Config, args []string) error {
 		return err
 	}
 	defer db.Close()
+
+	lockConn, err := db.Pool().Acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("acquire migration lock connection: %w", err)
+	}
+	lockExecutor := bobpgx.NewPoolConn(lockConn)
+	lockQuery := psql.Select(sm.Columns(psql.F("pg_advisory_lock", psql.Arg(int64(0x57414c4e555453)))))
+	if _, err := bob.One(ctx, lockExecutor, lockQuery, scan.SingleColumnMapper[string]); err != nil {
+		lockConn.Release()
+		return fmt.Errorf("acquire migration lock: %w", err)
+	}
+	defer func() {
+		unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		unlockQuery := psql.Select(sm.Columns(psql.F("pg_advisory_unlock", psql.Arg(int64(0x57414c4e555453)))))
+		if _, err := bob.One(unlockCtx, lockExecutor, unlockQuery, scan.SingleColumnMapper[bool]); err != nil {
+			slog.Error("failed to release migration lock", "err", err)
+		}
+		lockConn.Release()
+	}()
 
 	sqlDB := stdlib.OpenDBFromPool(db.Pool())
 	defer func() { _ = sqlDB.Close() }()
