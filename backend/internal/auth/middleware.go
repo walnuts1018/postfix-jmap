@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -48,6 +49,7 @@ func (m *Middleware) RequireAuth(next http.Handler) http.Handler {
 		}
 		p, err := m.verifier.Verify(token)
 		if err != nil {
+			slog.Warn("jwt verification failed", "err", err)
 			m.writeUnauthorized(w)
 			return
 		}

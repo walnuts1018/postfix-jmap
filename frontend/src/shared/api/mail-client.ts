@@ -163,8 +163,18 @@ async function fetchJson(input: string, init?: RequestInit): Promise<unknown> {
     headers,
   });
   if (res.status === 401) {
-    window.location.assign("/auth/login");
-    throw new Error("Authentication required");
+    // Redirect automatically only once per session to avoid looping when the API
+    // rejects a freshly issued token.
+    const retryKey = "wm_auth_redirected";
+    if (!window.sessionStorage.getItem(retryKey)) {
+      window.sessionStorage.setItem(retryKey, "1");
+      window.location.assign("/auth/login");
+      throw new Error("Authentication required");
+    }
+    throw new Error("Authentication rejected by the mail API (401 unauthorized).");
+  }
+  if (res.ok) {
+    window.sessionStorage.removeItem("wm_auth_redirected");
   }
   if (!res.ok) {
     const raw: unknown = await res.json().catch(() => null);
