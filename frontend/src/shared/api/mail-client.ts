@@ -362,6 +362,7 @@ export async function sendEmail(params: {
   fromName: string;
   to: string[];
   cc?: string[];
+  bcc?: string[];
   subject: string;
   textBody: string;
   draftMailboxId: string;
@@ -380,6 +381,7 @@ export async function sendEmail(params: {
             from: [{ name: params.fromName || undefined, email: params.fromAddress }],
             to: params.to.map((email) => ({ email })),
             cc: (params.cc ?? []).map((email) => ({ email })),
+            bcc: (params.bcc ?? []).map((email) => ({ email })),
             subject: params.subject,
             textBody: [{ partId: "body", type: "text/plain" }],
             bodyValues: { body: { value: params.textBody } },
@@ -446,6 +448,8 @@ export async function saveDraft(params: {
   fromAddress: string;
   fromName: string;
   to: string[];
+  cc?: string[];
+  bcc?: string[];
   subject: string;
   textBody: string;
   draftMailboxId: string;
@@ -463,6 +467,8 @@ export async function saveDraft(params: {
             keywords: { $draft: true, $seen: true },
             from: [{ name: params.fromName || undefined, email: params.fromAddress }],
             to: params.to.map((email) => ({ email })),
+            cc: (params.cc ?? []).map((email) => ({ email })),
+            bcc: (params.bcc ?? []).map((email) => ({ email })),
             subject: params.subject,
             textBody: [{ partId: "body", type: "text/plain" }],
             bodyValues: { body: { value: params.textBody } },

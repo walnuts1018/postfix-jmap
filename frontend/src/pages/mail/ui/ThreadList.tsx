@@ -14,6 +14,8 @@ export interface ThreadListProps {
   emails: JMAPEmail[];
   isLoading: boolean;
   isFetching?: boolean;
+  hasMore?: boolean;
+  isLoadingMore?: boolean;
   selectedEmailId: string | null;
   searchQuery: string;
   filterMode: ListFilterMode;
@@ -21,6 +23,7 @@ export interface ThreadListProps {
   onFilterModeChange: (mode: ListFilterMode) => void;
   onClearFilters: () => void;
   onRefresh?: () => void;
+  onLoadMore?: () => void;
   onSelect: (email: JMAPEmail) => void;
 }
 
@@ -31,6 +34,8 @@ export function ThreadList({
   emails,
   isLoading,
   isFetching = false,
+  hasMore = false,
+  isLoadingMore = false,
   selectedEmailId,
   searchQuery,
   filterMode,
@@ -38,6 +43,7 @@ export function ThreadList({
   onFilterModeChange,
   onClearFilters,
   onRefresh,
+  onLoadMore,
   onSelect,
 }: ThreadListProps) {
   const { t, i18n } = useTranslation();
@@ -257,6 +263,19 @@ export function ThreadList({
             })}
           </ul>
         )}
+        {!isLoading && hasMore && onLoadMore ? (
+          <div className="flex justify-center border-t border-border p-3">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={onLoadMore}
+              disabled={isLoadingMore}
+              aria-busy={isLoadingMore}
+            >
+              {isLoadingMore ? t("mail.loadingOlderMessages") : t("mail.loadOlderMessages")}
+            </Button>
+          </div>
+        ) : null}
       </div>
     </section>
   );

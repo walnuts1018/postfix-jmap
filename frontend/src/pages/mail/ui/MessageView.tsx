@@ -5,11 +5,13 @@ import {
   Image as ImageIcon,
   Mail,
   MailOpen,
+  PenSquare,
   Reply,
+  ReplyAll,
   Star,
   Trash2,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 
 import { downloadBlobUrl, type JMAPAddress, type JMAPEmail } from "#/shared/api";
@@ -19,7 +21,7 @@ import {
   formatFullDateTime,
   sanitizeEmailHtml,
 } from "#/shared/lib";
-import { Button } from "#/shared/ui";
+import { Button, Dialog } from "#/shared/ui";
 
 export interface MessageViewProps {
   accountId: string;
@@ -28,7 +30,9 @@ export interface MessageViewProps {
   isDeleting?: boolean;
   readOnly?: boolean;
   onReply: (email: JMAPEmail) => void;
+  onReplyAll: (email: JMAPEmail) => void;
   onForward: (email: JMAPEmail) => void;
+  onEditDraft?: (email: JMAPEmail) => void;
   onToggleFlag: (email: JMAPEmail) => void;
   onToggleRead: (email: JMAPEmail) => void;
   onDelete: (email: JMAPEmail) => void;
@@ -46,6 +50,45 @@ function formatAddresses(addresses: JMAPAddress[]): string {
   return addresses.map((a) => (a.name ? `${a.name} <${a.email}>` : a.email)).join(", ");
 }
 
+function readFrameHeight(frame: HTMLIFrameElement | null): number {
+  const document = frame?.contentDocument;
+  if (!document?.body) return 384;
+  return Math.max(
+    384,
+    document.documentElement.scrollHeight,
+    document.documentElement.offsetHeight,
+    document.body.scrollHeight,
+    document.body.offsetHeight,
+  );
+}
+
+function useFrameHeight(frame: HTMLIFrameElement | null): number {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (!frame) return () => {};
+      let observer: ResizeObserver | undefined;
+      const observeDocument = () => {
+        observer?.disconnect();
+        const document = frame.contentDocument;
+        if (!document?.body) return;
+        observer = new ResizeObserver(onChange);
+        observer.observe(document.documentElement);
+        observer.observe(document.body);
+        onChange();
+      };
+      frame.addEventListener("load", observeDocument);
+      observeDocument();
+      return () => {
+        frame.removeEventListener("load", observeDocument);
+        observer?.disconnect();
+      };
+    },
+    [frame],
+  );
+  const getSnapshot = useCallback(() => readFrameHeight(frame), [frame]);
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
 export function MessageView({
   accountId,
   email,
@@ -53,7 +96,9 @@ export function MessageView({
   isDeleting = false,
   readOnly = false,
   onReply,
+  onReplyAll,
   onForward,
+  onEditDraft,
   onToggleFlag,
   onToggleRead,
   onDelete,
@@ -61,6 +106,14 @@ export function MessageView({
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? i18n.language;
   const [allowImagesFor, setAllowImagesFor] = useState<string | null>(null);
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
+  const [filePreview, setFilePreview] = useState<
+    { name: string; type: "text"; text: string } | { name: string; type: "pdf"; url: string } | null
+  >(null);
+  const [isFilePreviewLoading, setIsFilePreviewLoading] = useState(false);
+  const [filePreviewError, setFilePreviewError] = useState(false);
+  const [htmlFrame, setHtmlFrame] = useState<HTMLIFrameElement | null>(null);
+  const htmlHeight = useFrameHeight(htmlFrame);
   const allowExternalImages = email !== null && allowImagesFor === email.id;
 
   const htmlPart = email?.htmlBody[0];
@@ -114,6 +167,55 @@ export function MessageView({
     }
     return sanitizeEmailHtml(rawHtml, { allowExternalImages, cidMap });
   }, [rawHtml, allowExternalImages, cidMap]);
+
+  useEffect(() => {
+    if (filePreview?.type !== "pdf") return;
+    const url = filePreview.url;
+    return () => URL.revokeObjectURL(url);
+  }, [filePreview]);
+
+  async function openFilePreview(attachment: JMAPEmail["attachments"][number]) {
+    const maxBytes = attachment.type === "application/pdf" ? 20 * 1024 * 1024 : 5 * 1024 * 1024;
+    if (!attachment.blobId || attachment.size > maxBytes) {
+      setFilePreviewError(true);
+      setFilePreview(null);
+      return;
+    }
+    setIsFilePreviewLoading(true);
+    setFilePreviewError(false);
+    try {
+      const response = await fetch(
+        downloadBlobUrl(
+          accountId,
+          attachment.blobId,
+          attachment.name ?? t("mail.attachmentFallback"),
+          attachment.type,
+        ),
+      );
+      if (!response.ok) throw new Error("Attachment preview failed");
+      const blob = await response.blob();
+      if (blob.size > maxBytes) throw new Error("Attachment preview is too large");
+      if (attachment.type === "text/plain") {
+        setFilePreview({
+          name: attachment.name ?? t("mail.attachmentFallback"),
+          type: "text",
+          text: await blob.text(),
+        });
+      } else {
+        const pdf = new Blob([blob], { type: "application/pdf" });
+        setFilePreview({
+          name: attachment.name ?? t("mail.attachmentFallback"),
+          type: "pdf",
+          url: URL.createObjectURL(pdf),
+        });
+      }
+    } catch {
+      setFilePreviewError(true);
+      setFilePreview(null);
+    } finally {
+      setIsFilePreviewLoading(false);
+    }
+  }
 
   if (isLoading) {
     return (
@@ -195,11 +297,15 @@ export function MessageView({
   const fromStr = formatAddresses(email.from);
   const toStr = formatAddresses(email.to);
   const ccStr = formatAddresses(email.cc);
+  const previewableImages = email.attachments.filter(
+    (att) => att.blobId && /^image\/(png|jpeg|gif|webp|avif)$/i.test(att.type),
+  );
+  const visibleAttachments = email.attachments.filter((att) => !att.cid);
 
   return (
     <article
       aria-label={email.subject || t("mail.messageDetail")}
-      className="flex h-full min-h-0 flex-col bg-surface"
+      className="flex h-full min-h-0 flex-col overflow-y-auto overscroll-y-contain bg-surface"
     >
       <header className="shrink-0 space-y-4 border-b border-border px-6 py-4">
         <div className="flex items-start justify-between gap-4">
@@ -227,6 +333,17 @@ export function MessageView({
                 aria-hidden="true"
               />
             </Button>
+            {onEditDraft ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("mail.actions.editDraft")}
+                title={t("mail.actions.editDraft")}
+                onClick={() => onEditDraft(email)}
+              >
+                <PenSquare className="size-4" aria-hidden="true" />
+              </Button>
+            ) : null}
             {!readOnly ? (
               <Button
                 variant="ghost"
@@ -251,6 +368,15 @@ export function MessageView({
               onClick={() => onReply(email)}
             >
               <Reply className="size-4" aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("mail.actions.replyAll")}
+              title={t("mail.actions.replyAll")}
+              onClick={() => onReplyAll(email)}
+            >
+              <ReplyAll className="size-4" aria-hidden="true" />
             </Button>
             <Button
               variant="ghost"
@@ -322,51 +448,188 @@ export function MessageView({
         </div>
       ) : null}
 
-      <div className="pane-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
-        {sanitized ? (
-          <iframe
-            title={email.subject || t("mail.messageContent")}
-            sandbox="allow-popups allow-popups-to-escape-sandbox"
-            referrerPolicy="no-referrer"
-            srcDoc={buildSandboxedSrcDoc(sanitized.html, allowExternalImages, locale)}
-            className="block size-full min-h-96 border-0 bg-surface"
-          />
-        ) : (
-          <pre className="max-w-[72ch] p-6 font-sans text-sm leading-relaxed text-pretty whitespace-pre-wrap text-ink">
-            {rawText ?? email.preview}
-          </pre>
-        )}
-      </div>
+      {sanitized ? (
+        <iframe
+          ref={setHtmlFrame}
+          title={email.subject || t("mail.messageContent")}
+          sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+          referrerPolicy="no-referrer"
+          srcDoc={buildSandboxedSrcDoc(sanitized.html, allowExternalImages, locale)}
+          style={{ height: `${htmlHeight}px` }}
+          className="block w-full shrink-0 border-0 bg-surface"
+        />
+      ) : (
+        <pre className="max-w-[72ch] shrink-0 p-6 font-sans text-sm leading-relaxed text-pretty whitespace-pre-wrap text-ink">
+          {rawText ?? email.preview}
+        </pre>
+      )}
 
-      {email.attachments.length > 0 ? (
+      {visibleAttachments.length > 0 ? (
         <footer className="shrink-0 border-t border-border bg-canvas px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-          <ul className="flex flex-wrap gap-2">
-            {email.attachments.map((att) =>
+          <ul className="flex flex-wrap gap-3">
+            {visibleAttachments.map((att) =>
               att.blobId ? (
-                <li key={att.partId ?? att.blobId}>
-                  <a
-                    href={downloadBlobUrl(
-                      accountId,
-                      att.blobId,
-                      att.name ?? t("mail.attachmentFallback"),
-                      att.type,
-                    )}
-                    className="inline-flex items-center gap-2 rounded-md border border-border-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors duration-150 hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                  >
-                    <Download className="size-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
-                    <span className="max-w-52 truncate">
-                      {att.name ?? t("mail.attachmentFallback")}
-                    </span>
-                    <span className="shrink-0 text-ink-subtle tabular-nums">
-                      {formatBytes(att.size)}
-                    </span>
-                  </a>
+                <li key={att.partId ?? att.blobId} className="max-w-full">
+                  {/^image\/(png|jpeg|gif|webp|avif)$/i.test(att.type) ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewIndex(
+                          previewableImages.findIndex((image) => image.blobId === att.blobId),
+                        )
+                      }
+                      className="group flex max-w-56 flex-col overflow-hidden rounded-lg border border-border-strong bg-surface text-left transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      <img
+                        src={downloadBlobUrl(
+                          accountId,
+                          att.blobId,
+                          att.name ?? t("mail.attachmentFallback"),
+                          att.type,
+                        )}
+                        alt={att.name ?? t("mail.attachmentFallback")}
+                        loading="lazy"
+                        className="h-32 w-full bg-canvas object-contain"
+                      />
+                      <span className="flex w-full items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-ink">
+                        <span className="truncate">{att.name ?? t("mail.attachmentFallback")}</span>
+                        <span className="shrink-0 text-ink-subtle tabular-nums">
+                          {formatBytes(att.size)}
+                        </span>
+                      </span>
+                    </button>
+                  ) : att.type === "application/pdf" || att.type === "text/plain" ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void openFilePreview(att)}
+                        disabled={isFilePreviewLoading}
+                      >
+                        {t("mail.previewAttachment")}
+                      </Button>
+                      <a
+                        href={downloadBlobUrl(
+                          accountId,
+                          att.blobId,
+                          att.name ?? t("mail.attachmentFallback"),
+                          att.type,
+                        )}
+                        className="inline-flex items-center gap-2 rounded-md border border-border-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors duration-150 hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      >
+                        <Download
+                          className="size-3.5 shrink-0 text-ink-subtle"
+                          aria-hidden="true"
+                        />
+                        <span className="max-w-52 truncate">
+                          {att.name ?? t("mail.attachmentFallback")}
+                        </span>
+                        <span className="shrink-0 text-ink-subtle tabular-nums">
+                          {formatBytes(att.size)}
+                        </span>
+                      </a>
+                    </div>
+                  ) : (
+                    <a
+                      href={downloadBlobUrl(
+                        accountId,
+                        att.blobId,
+                        att.name ?? t("mail.attachmentFallback"),
+                        att.type,
+                      )}
+                      className="inline-flex items-center gap-2 rounded-md border border-border-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors duration-150 hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      <Download className="size-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+                      <span className="max-w-52 truncate">
+                        {att.name ?? t("mail.attachmentFallback")}
+                      </span>
+                      <span className="shrink-0 text-ink-subtle tabular-nums">
+                        {formatBytes(att.size)}
+                      </span>
+                    </a>
+                  )}
                 </li>
               ) : null,
             )}
           </ul>
         </footer>
       ) : null}
+      <Dialog
+        open={previewIndex !== null}
+        onClose={() => setPreviewIndex(null)}
+        title={
+          previewIndex === null
+            ? t("mail.attachmentPreview")
+            : (previewableImages[previewIndex]?.name ?? t("mail.attachmentPreview"))
+        }
+        className="max-w-5xl"
+      >
+        {previewIndex !== null && previewableImages[previewIndex] ? (
+          <div className="space-y-3">
+            <div className="flex min-h-64 items-center justify-center rounded-lg bg-canvas p-2">
+              <img
+                src={downloadBlobUrl(
+                  accountId,
+                  previewableImages[previewIndex].blobId!,
+                  previewableImages[previewIndex].name ?? t("mail.attachmentFallback"),
+                  previewableImages[previewIndex].type,
+                )}
+                alt={previewableImages[previewIndex].name ?? t("mail.attachmentFallback")}
+                className="max-h-[70dvh] max-w-full object-contain"
+              />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <Button
+                variant="secondary"
+                disabled={previewIndex <= 0}
+                onClick={() => setPreviewIndex((index) => (index === null ? null : index - 1))}
+              >
+                {t("mail.previousImage")}
+              </Button>
+              <span className="text-xs text-ink-muted tabular-nums">
+                {previewIndex + 1} / {previewableImages.length}
+              </span>
+              <Button
+                variant="secondary"
+                disabled={previewIndex >= previewableImages.length - 1}
+                onClick={() => setPreviewIndex((index) => (index === null ? null : index + 1))}
+              >
+                {t("mail.nextImage")}
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Dialog>
+      <Dialog
+        open={filePreview !== null || isFilePreviewLoading || filePreviewError}
+        onClose={() => {
+          setFilePreview(null);
+          setFilePreviewError(false);
+        }}
+        title={filePreview?.name ?? t("mail.attachmentPreview")}
+        className="max-w-5xl"
+      >
+        {isFilePreviewLoading ? (
+          <output className="block text-sm text-ink-muted">
+            {t("mail.loadingAttachmentPreview")}
+          </output>
+        ) : filePreviewError ? (
+          <p role="alert" className="text-sm text-danger">
+            {t("mail.attachmentPreviewUnavailable")}
+          </p>
+        ) : filePreview?.type === "text" ? (
+          <pre className="max-h-[70dvh] overflow-auto text-sm leading-relaxed wrap-break-word whitespace-pre-wrap">
+            {filePreview.text}
+          </pre>
+        ) : filePreview?.type === "pdf" ? (
+          <iframe
+            title={filePreview.name}
+            src={filePreview.url}
+            sandbox="allow-same-origin"
+            className="h-[70dvh] w-full border-0 bg-canvas"
+          />
+        ) : null}
+      </Dialog>
     </article>
   );
 }

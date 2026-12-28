@@ -137,7 +137,7 @@ export function buildSandboxedSrcDoc(
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:${allowExternalImages ? " https: http:" : ""}; style-src 'unsafe-inline';" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; connect-src 'none'; form-action 'none'; img-src data:${allowExternalImages ? " https: http:" : ""}; object-src 'none'; script-src 'none'; style-src 'unsafe-inline';" />
 <style>
   html, body {
     margin: 0;

@@ -55,6 +55,7 @@ export interface JMAPEmail {
   from: JMAPAddress[];
   to: JMAPAddress[];
   cc: JMAPAddress[];
+  bcc?: JMAPAddress[];
   subject: string;
   preview: string;
   hasAttachment: boolean;

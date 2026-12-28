@@ -1,7 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  Bell,
   Keyboard,
   LogOut,
   Mail,
@@ -10,7 +11,7 @@ import {
   PenSquare,
   Settings,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -26,6 +27,7 @@ import {
 import { LanguageSwitcher } from "#/shared/i18n";
 import { Button } from "#/shared/ui";
 
+import { useMailNotifications } from "../model/useMailNotifications.ts";
 import { AccountSwitcher } from "./AccountSwitcher.tsx";
 import { Composer } from "./Composer.tsx";
 import { CreateAccountDialog } from "./CreateAccountDialog.tsx";
@@ -34,19 +36,131 @@ import { KeyboardShortcutsDialog } from "./KeyboardShortcutsDialog.tsx";
 import { MessageView } from "./MessageView.tsx";
 import { type ListFilterMode, ThreadList } from "./ThreadList.tsx";
 
+function getMessageBody(email: JMAPEmail): string {
+  const textPart = email.textBody[0];
+  if (textPart?.partId) return email.bodyValues[textPart.partId]?.value ?? email.preview;
+  const htmlPart = email.htmlBody[0];
+  const html = htmlPart?.partId ? email.bodyValues[htmlPart.partId]?.value : "";
+  if (!html) return email.preview;
+  const document = new DOMParser().parseFromString(html, "text/html");
+  return document.body.textContent.trim() || email.preview;
+}
+
+function formatQuotedMessage(email: JMAPEmail, body: string): string {
+  const sender = email.from
+    .map((address) => (address.name ? `${address.name} <${address.email}>` : address.email))
+    .join(", ");
+  return `\n\nOn ${email.receivedAt}, ${sender} wrote:\n${body
+    .split("\n")
+    .map((line) => `> ${line}`)
+    .join("\n")}`;
+}
+
+function replyDefaults(email: JMAPEmail) {
+  return {
+    to: email.from[0]?.email ?? "",
+    cc: "",
+    bcc: "",
+    subject: email.subject.startsWith("Re:") ? email.subject : `Re: ${email.subject}`,
+    body: formatQuotedMessage(email, getMessageBody(email)),
+    attachments: [] as Array<{ blobId: string; name: string; type: string; size: number }>,
+    draftId: undefined as string | undefined,
+  };
+}
+
+function forwardDefaults(email: JMAPEmail) {
+  return {
+    to: "",
+    cc: "",
+    bcc: "",
+    subject: email.subject.startsWith("Fwd:") ? email.subject : `Fwd: ${email.subject}`,
+    body: `\n\n---------- Forwarded message ----------\nFrom: ${email.from.map((a) => a.email).join(", ")}\nDate: ${email.receivedAt}\nSubject: ${email.subject}\nTo: ${email.to.map((a) => a.email).join(", ")}\n\n${getMessageBody(email)}`,
+    attachments: [] as Array<{ blobId: string; name: string; type: string; size: number }>,
+    draftId: undefined as string | undefined,
+  };
+}
+
 export function MailPage() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [selectedAccountId, setSelectedAccountId] = useState<string>("");
-  const [selectedMailboxId, setSelectedMailboxId] = useState<string | null>(null);
-  const [selectedEmailId, setSelectedEmailId] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [filterMode, setFilterMode] = useState<ListFilterMode>("all");
-  const [mobilePanel, setMobilePanel] = useState<"folders" | "messages" | "detail">("messages");
+  const routeSearch = useSearch({ from: "/" });
+  const navigate = useNavigate({ from: "/" });
+  const selectedAccountId = routeSearch.account ?? "";
+  const selectedMailboxId = routeSearch.mailbox ?? null;
+  const selectedEmailId = routeSearch.email ?? null;
+  const searchQuery = routeSearch.q ?? "";
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(searchQuery);
+  const filterMode: ListFilterMode = routeSearch.filter ?? "all";
+  const mobilePanel = routeSearch.panel ?? "messages";
+
+  const updateRouteSearch = useCallback(
+    (patch: Partial<typeof routeSearch>, replace = false) => {
+      void navigate({
+        search: (previous) => ({ ...previous, ...patch }),
+        replace,
+      });
+    },
+    [navigate],
+  );
+
+  const setSelectedAccountId = useCallback(
+    (account: string) => {
+      updateRouteSearch({ account: account || undefined, mailbox: undefined, email: undefined });
+    },
+    [updateRouteSearch],
+  );
+
+  const setSelectedMailboxId = useCallback(
+    (mailbox: string | null) => {
+      updateRouteSearch({ mailbox: mailbox ?? undefined, email: undefined });
+    },
+    [updateRouteSearch],
+  );
+
+  const setSelectedEmailId = useCallback(
+    (email: string | null) => {
+      updateRouteSearch({ email: email ?? undefined });
+    },
+    [updateRouteSearch],
+  );
+
+  const setSearchQuery = useCallback(
+    (query: string) => {
+      updateRouteSearch({ q: query || undefined }, true);
+    },
+    [updateRouteSearch],
+  );
+
+  const setFilterMode = useCallback(
+    (filter: ListFilterMode) => {
+      updateRouteSearch({ filter: filter === "all" ? undefined : filter });
+    },
+    [updateRouteSearch],
+  );
+
+  const setMobilePanel = useCallback(
+    (panel: "folders" | "messages" | "detail") => {
+      updateRouteSearch({ panel: panel === "messages" ? undefined : panel }, true);
+    },
+    [updateRouteSearch],
+  );
   const [createOpen, setCreateOpen] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [composeDefaults, setComposeDefaults] = useState({ to: "", subject: "", body: "" });
+  const [composeDefaults, setComposeDefaults] = useState({
+    to: "",
+    cc: "",
+    bcc: "",
+    subject: "",
+    body: "",
+    attachments: [] as Array<{ blobId: string; name: string; type: string; size: number }>,
+    draftId: undefined as string | undefined,
+  });
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setDebouncedSearchQuery(searchQuery), 280);
+    return () => window.clearTimeout(timeout);
+  }, [searchQuery]);
 
   const accountsQuery = useQuery({
     queryKey: ["accounts"],
@@ -72,6 +186,24 @@ export function MailPage() {
       : (mailboxes.find((m) => m.role === "inbox")?.id ?? mailboxes[0]?.id ?? null);
   const activeMailbox = mailboxes.find((m) => m.id === effectiveMailboxId) ?? null;
   const activeMailboxLabel = activeMailbox ? getMailboxLabel(activeMailbox, t) : null;
+  const inboxMailboxId = mailboxes.find((mailbox) => mailbox.role === "inbox")?.id ?? null;
+  const totalUnread = mailboxes.reduce((total, mailbox) => total + mailbox.unreadEmails, 0);
+  const openNotifiedEmail = useCallback(
+    (emailId: string) => {
+      setSelectedEmailId(emailId);
+      setMobilePanel("detail");
+      void updateEmailKeywords(activeAccountId, emailId, { $seen: true }).then(() =>
+        queryClient.invalidateQueries({ queryKey: ["emails", activeAccountId] }),
+      );
+    },
+    [activeAccountId, queryClient, setMobilePanel, setSelectedEmailId],
+  );
+  const mailNotifications = useMailNotifications(
+    activeAccountId,
+    inboxMailboxId,
+    totalUnread,
+    openNotifiedEmail,
+  );
 
   useEffect(() => {
     const appName = t("common.appName");
@@ -79,17 +211,17 @@ export function MailPage() {
       document.title = appName;
       return;
     }
-    const prefix = activeMailbox.unreadEmails > 0 ? `(${activeMailbox.unreadEmails}) ` : "";
+    const prefix = totalUnread > 0 ? `(${totalUnread}) ` : "";
     document.title = `${prefix}${activeMailboxLabel} | ${appName}`;
-  }, [activeMailbox, activeMailboxLabel, t]);
+  }, [activeMailbox, activeMailboxLabel, totalUnread, t]);
 
   const filter: EmailQueryFilter = useMemo(() => {
     const f: EmailQueryFilter = {};
     if (effectiveMailboxId) {
       f.inMailbox = effectiveMailboxId;
     }
-    if (searchQuery.trim()) {
-      f.text = searchQuery.trim();
+    if (debouncedSearchQuery.trim()) {
+      f.text = debouncedSearchQuery.trim();
     }
     if (filterMode === "unread") {
       f.notKeyword = "$seen";
@@ -99,15 +231,21 @@ export function MailPage() {
       f.hasAttachment = true;
     }
     return f;
-  }, [effectiveMailboxId, searchQuery, filterMode]);
+  }, [effectiveMailboxId, debouncedSearchQuery, filterMode]);
 
-  const emailsQuery = useQuery({
+  const emailsQuery = useInfiniteQuery({
     queryKey: ["emails", activeAccountId, filter],
-    queryFn: () => queryEmails(activeAccountId, filter),
+    queryFn: ({ pageParam }) => queryEmails(activeAccountId, filter, 50, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, allPages) =>
+      lastPage.length === 50 ? allPages.length * 50 : undefined,
     enabled: Boolean(activeAccountId && effectiveMailboxId),
   });
 
-  const emails = useMemo(() => emailsQuery.data ?? [], [emailsQuery.data]);
+  const emails = useMemo(
+    () => emailsQuery.data?.pages.flatMap((page) => page) ?? [],
+    [emailsQuery.data],
+  );
 
   const detailQuery = useQuery({
     queryKey: ["email", activeAccountId, selectedEmailId],
@@ -160,6 +298,7 @@ export function MailPage() {
     const es = new EventSource("/proxy/jmap/eventsource?types=Email,Mailbox,Thread&ping=30");
     es.addEventListener("state", () => {
       void queryClient.invalidateQueries({ queryKey: ["emails"] });
+      void queryClient.invalidateQueries({ queryKey: ["mail-notifications", activeAccountId] });
       void queryClient.invalidateQueries({ queryKey: ["mailboxes"] });
     });
     return () => es.close();
@@ -188,7 +327,15 @@ export function MailPage() {
         setMobilePanel("messages");
       } else if (e.key === "c") {
         e.preventDefault();
-        setComposeDefaults({ to: "", subject: "", body: "" });
+        setComposeDefaults({
+          to: "",
+          cc: "",
+          bcc: "",
+          subject: "",
+          body: "",
+          attachments: [],
+          draftId: undefined,
+        });
         setComposeOpen(true);
       } else if (e.key === "j" && emails.length > 0) {
         const idx = emails.findIndex((m) => m.id === selectedEmailId);
@@ -204,23 +351,11 @@ export function MailPage() {
         }
       } else if (e.key === "r" && detailQuery.data) {
         e.preventDefault();
-        setComposeDefaults({
-          to: detailQuery.data.from[0]?.email ?? "",
-          subject: detailQuery.data.subject.startsWith("Re:")
-            ? detailQuery.data.subject
-            : `Re: ${detailQuery.data.subject}`,
-          body: "",
-        });
+        setComposeDefaults(replyDefaults(detailQuery.data));
         setComposeOpen(true);
       } else if (e.key === "f" && detailQuery.data) {
         e.preventDefault();
-        setComposeDefaults({
-          to: "",
-          subject: detailQuery.data.subject.startsWith("Fwd:")
-            ? detailQuery.data.subject
-            : `Fwd: ${detailQuery.data.subject}`,
-          body: `\n\n${detailQuery.data.preview}`,
-        });
+        setComposeDefaults(forwardDefaults(detailQuery.data));
         setComposeOpen(true);
       } else if (e.key === "s" && detailQuery.data && !isReadOnly) {
         flagMutation.mutate(detailQuery.data);
@@ -241,6 +376,8 @@ export function MailPage() {
     shortcutsOpen,
     mobilePanel,
     isReadOnly,
+    setSelectedEmailId,
+    setMobilePanel,
   ]);
 
   async function handleSelectEmail(email: JMAPEmail) {
@@ -252,25 +389,80 @@ export function MailPage() {
     }
   }
 
-  function openCompose(defaults = { to: "", subject: "", body: "" }) {
+  function openCompose(
+    defaults = {
+      to: "",
+      cc: "",
+      bcc: "",
+      subject: "",
+      body: "",
+      attachments: [] as Array<{ blobId: string; name: string; type: string; size: number }>,
+      draftId: undefined as string | undefined,
+    },
+  ) {
     setComposeDefaults(defaults);
     setComposeOpen(true);
   }
 
   function handleReply(email: JMAPEmail) {
+    openCompose(replyDefaults(email));
+  }
+
+  function handleReplyAll(email: JMAPEmail) {
+    const selfAddress = activeAccount?.address.toLowerCase();
+    const recipients = [...email.from, ...email.to].filter(
+      (address) => address.email.toLowerCase() !== selfAddress,
+    );
+    const unique = [
+      ...new Map(
+        recipients.map((address) => [address.email.toLowerCase(), address.email]),
+      ).values(),
+    ];
+    const cc = [
+      ...new Map(
+        email.cc
+          .filter((address) => address.email.toLowerCase() !== selfAddress)
+          .map((address) => [address.email.toLowerCase(), address.email]),
+      ).values(),
+    ];
     openCompose({
-      to: email.from[0]?.email ?? "",
+      to: unique.join(", "),
+      cc: cc.join(", "),
+      bcc: "",
       subject: email.subject.startsWith("Re:") ? email.subject : `Re: ${email.subject}`,
-      body: "",
+      body: formatQuotedMessage(email, getMessageBody(email)),
+      attachments: [],
+      draftId: undefined,
     });
   }
 
   function handleForward(email: JMAPEmail) {
-    openCompose({
-      to: "",
-      subject: email.subject.startsWith("Fwd:") ? email.subject : `Fwd: ${email.subject}`,
-      body: `\n\n${email.preview}`,
+    openCompose(forwardDefaults(email));
+  }
+
+  function handleEditDraft(email: JMAPEmail) {
+    const text = getMessageBody(email);
+    setComposeDefaults({
+      to: email.to.map((a) => a.email).join(", "),
+      cc: email.cc.map((a) => a.email).join(", "),
+      bcc: email.bcc?.map((a) => a.email).join(", ") ?? "",
+      subject: email.subject,
+      body: text,
+      attachments: email.attachments.flatMap((att) =>
+        att.blobId
+          ? [
+              {
+                blobId: att.blobId,
+                name: att.name ?? t("mail.attachmentFallback"),
+                type: att.type,
+                size: att.size,
+              },
+            ]
+          : [],
+      ),
+      draftId: email.id,
     });
+    setComposeOpen(true);
   }
 
   if (accountsQuery.isPending) {
@@ -427,6 +619,24 @@ export function MailPage() {
           </div>
           <div className="flex items-center justify-between gap-1 px-1">
             <LanguageSwitcher />
+            {mailNotifications.permission === "granted" ? (
+              <span className="inline-flex items-center gap-1 text-xs text-ink-subtle">
+                <Bell className="size-3.5" aria-hidden="true" />
+                {t("mail.notificationsEnabled")}
+              </span>
+            ) : mailNotifications.permission === "denied" ? (
+              <span className="text-xs text-ink-subtle">{t("mail.notificationsBlocked")}</span>
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs text-ink-muted"
+                onClick={() => void mailNotifications.requestPermission()}
+              >
+                <Bell className="size-3.5" aria-hidden="true" />
+                {t("mail.enableNotifications")}
+              </Button>
+            )}
             <Button
               variant="ghost"
               size="icon"
@@ -483,6 +693,9 @@ export function MailPage() {
             emails={emails}
             isLoading={emailsQuery.isLoading || mailboxesQuery.isLoading}
             isFetching={emailsQuery.isFetching}
+            hasMore={emailsQuery.hasNextPage}
+            isLoadingMore={emailsQuery.isFetchingNextPage}
+            onLoadMore={() => void emailsQuery.fetchNextPage()}
             selectedEmailId={selectedEmailId}
             searchQuery={searchQuery}
             filterMode={filterMode}
@@ -526,7 +739,11 @@ export function MailPage() {
             isDeleting={deleteMutation.isPending}
             readOnly={isReadOnly}
             onReply={handleReply}
+            onReplyAll={handleReplyAll}
             onForward={handleForward}
+            onEditDraft={
+              activeMailbox?.role === "drafts" && !isReadOnly ? handleEditDraft : undefined
+            }
             onToggleFlag={(email) => flagMutation.mutate(email)}
             onToggleRead={(email) => readMutation.mutate(email)}
             onDelete={(email) => deleteMutation.mutate(email)}
@@ -548,11 +765,39 @@ export function MailPage() {
           accounts={accounts}
           defaultAccountId={activeAccountId}
           initialTo={composeDefaults.to}
+          initialCc={composeDefaults.cc}
+          initialBcc={composeDefaults.bcc}
           initialSubject={composeDefaults.subject}
           initialBody={composeDefaults.body}
+          initialAttachments={composeDefaults.attachments}
+          initialDraftId={composeDefaults.draftId}
           onClose={() => setComposeOpen(false)}
           onSent={invalidateMail}
         />
+      ) : null}
+      {mailNotifications.toast ? (
+        <div className="fixed right-4 bottom-4 z-30 max-w-sm">
+          <div aria-live="polite" aria-atomic="true">
+            <button
+              type="button"
+              onClick={() => {
+                openNotifiedEmail(mailNotifications.toast!.emailId);
+                mailNotifications.clearToast();
+              }}
+              className="w-full rounded-xl border border-border-strong bg-surface p-4 text-left shadow-xl transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <span className="block text-xs font-medium text-accent-ink">
+                {t("mail.newMessage")}
+              </span>
+              <span className="mt-1 block truncate text-sm font-semibold text-ink">
+                {mailNotifications.toast.sender}
+              </span>
+              <span className="mt-0.5 block truncate text-sm text-ink-muted">
+                {mailNotifications.toast.subject || t("common.noSubject")}
+              </span>
+            </button>
+          </div>
+        </div>
       ) : null}
     </div>
   );
