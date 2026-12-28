@@ -76,19 +76,19 @@ func (w *DeliveryWorker) handleMessage(ctx context.Context, msg amqp.Delivery) {
 		return
 	}
 
-	sub, err := w.db.GetSubmission(ctx, evt.SubmissionID)
+	sub, claimed, err := w.db.ClaimSubmissionForSending(ctx, evt.SubmissionID)
 	if err != nil {
-		slog.Error("load submission failed", "submissionId", evt.SubmissionID, "err", err)
+		slog.Error("claim submission failed", "submissionId", evt.SubmissionID, "err", err)
 		_ = msg.Nack(false, true)
 		return
 	}
-	if sub.Status == domain.SubmissionSent {
+	if !claimed {
+		// Another worker already claimed or completed this submission.
 		_ = msg.Ack(false)
 		return
 	}
 
-	attempt := sub.AttemptCount + 1
-	_ = w.db.UpdateSubmissionStatus(ctx, sub.ID, domain.SubmissionSending, attempt, nil)
+	attempt := sub.AttemptCount
 
 	raw, _, err := w.s3Store.GetBytes(ctx, sub.RawBlobSHA256)
 	if err != nil {

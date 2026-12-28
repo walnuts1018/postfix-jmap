@@ -171,17 +171,17 @@ type introspectResponse struct {
 }
 
 func (r introspectResponse) roles(projectID string) []string {
-	var out []string
-	keys := []string{genericRolesClaim}
-	if projectID != "" {
-		keys = append([]string{"urn:zitadel:iam:org:project:" + projectID + ":roles"}, keys...)
+	if projectID == "" {
+		return nil
 	}
-	for _, k := range keys {
-		m, ok := r.Raw[k].(map[string]any)
-		if !ok {
-			continue
-		}
-		for roleKey := range m {
+	var out []string
+	key := "urn:zitadel:iam:org:project:" + projectID + ":roles"
+	m, ok := r.Raw[key].(map[string]any)
+	if !ok {
+		return nil
+	}
+	for roleKey := range m {
+		if roleKey != "" {
 			out = append(out, roleKey)
 		}
 	}

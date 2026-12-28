@@ -7,6 +7,7 @@ import (
 	"github.com/aarondl/opt/omit"
 	"github.com/stephenafamo/bob"
 	"github.com/stephenafamo/bob/dialect/psql"
+	"github.com/stephenafamo/bob/dialect/psql/dm"
 	"github.com/stephenafamo/bob/dialect/psql/im"
 	"github.com/stephenafamo/bob/dialect/psql/sm"
 
@@ -162,10 +163,31 @@ func (db *DB) ListOrphanBlobs(ctx context.Context, minAge time.Duration, limit i
 	return out, nil
 }
 
-// DeleteBlobMeta deletes a blob metadata row by SHA-256 hex digest.
-func (db *DB) DeleteBlobMeta(ctx context.Context, digest string) error {
-	_, err := models.Blobs.Delete(
+// DeleteBlobMeta conditionally deletes an unreferenced blob row older than minAge.
+// Running this before deleting from object storage prevents deleting a blob that
+// acquired a new reference after ListOrphanBlobs ran.
+func (db *DB) DeleteBlobMeta(ctx context.Context, digest string, minAge time.Duration) (bool, error) {
+	cutoff := time.Now().UTC().Add(-minAge)
+	affected, err := models.Blobs.Delete(
 		models.DeleteWhere.Blobs.Sha256.EQ(digest),
+		models.DeleteWhere.Blobs.CreatedAt.LT(cutoff),
+		dm.Where(psql.Not(psql.Exists(
+			psql.Select(
+				sm.Columns(psql.Arg(1)),
+				sm.From(models.AccountBlobs.Name()),
+				sm.Where(models.AccountBlobs.Columns.BlobSha256.EQ(models.Blobs.Columns.Sha256)),
+			),
+		))),
+		dm.Where(psql.Not(psql.Exists(
+			psql.Select(
+				sm.Columns(psql.Arg(1)),
+				sm.From(models.EmailSubmissions.Name()),
+				sm.Where(models.EmailSubmissions.Columns.RawBlobSha256.EQ(models.Blobs.Columns.Sha256)),
+			),
+		))),
 	).Exec(ctx, db.bobDB)
-	return err
+	if err != nil {
+		return false, err
+	}
+	return affected == 1, nil
 }

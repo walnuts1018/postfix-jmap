@@ -56,12 +56,18 @@ func (g *BlobGC) collectOnce(ctx context.Context) {
 	}
 	deleted := 0
 	for _, digest := range orphans {
-		if err := g.s3Store.Delete(ctx, digest); err != nil {
-			slog.Error("gc s3 delete failed", "err", err)
+		// Delete the metadata row first so concurrent writers referencing this digest
+		// prevent removing the underlying S3 object.
+		removed, err := g.db.DeleteBlobMeta(ctx, digest, g.minAge)
+		if err != nil {
+			slog.Error("gc db delete failed", "err", err)
 			continue
 		}
-		if err := g.db.DeleteBlobMeta(ctx, digest); err != nil {
-			slog.Error("gc db delete failed", "err", err)
+		if !removed {
+			continue
+		}
+		if err := g.s3Store.Delete(ctx, digest); err != nil {
+			slog.Error("gc s3 delete failed after metadata removal", "digest", digest, "err", err)
 			continue
 		}
 		deleted++

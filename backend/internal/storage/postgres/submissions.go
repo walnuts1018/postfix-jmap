@@ -7,7 +7,9 @@ import (
 	"github.com/aarondl/opt/omitnull"
 	"github.com/gofrs/uuid/v5"
 	"github.com/stephenafamo/bob"
+	"github.com/stephenafamo/bob/dialect/psql"
 	"github.com/stephenafamo/bob/dialect/psql/sm"
+	"github.com/stephenafamo/bob/dialect/psql/um"
 	"github.com/stephenafamo/bob/types/pgtypes"
 
 	"github.com/walnuts1018/postfix-jmap/internal/domain"
@@ -146,6 +148,33 @@ func (db *DB) SubmissionChanges(ctx context.Context, accountID string, since int
 		}
 	}
 	return created, updated, hasMore, nil
+}
+
+// ClaimSubmissionForSending atomically transitions a pending submission to sending.
+// It returns (submission, true, nil) when the caller wins the claim, and (zero, false, nil)
+// when another worker already claimed or finished the submission.
+func (db *DB) ClaimSubmissionForSending(ctx context.Context, submissionID string) (domain.EmailSubmission, bool, error) {
+	subUUID, err := parseUUID(submissionID)
+	if err != nil {
+		return domain.EmailSubmission{}, false, err
+	}
+	m, err := models.EmailSubmissions.Update(
+		models.UpdateWhere.EmailSubmissions.ID.EQ(subUUID),
+		models.UpdateWhere.EmailSubmissions.Status.EQ(string(domain.SubmissionPending)),
+		models.UpdateWhere.EmailSubmissions.AttemptCount.LT(int32(1000)),
+		(&models.EmailSubmissionSetter{
+			Status: omit.From(string(domain.SubmissionSending)),
+		}).UpdateMod(),
+		// Increment attempt_count atomically inside the conditional UPDATE.
+		um.SetCol("attempt_count").To(psql.Raw("attempt_count + 1")),
+	).One(ctx, db.bobDB)
+	if isSQLNoRows(err) {
+		return domain.EmailSubmission{}, false, nil
+	}
+	if err != nil {
+		return domain.EmailSubmission{}, false, err
+	}
+	return toDomainSubmission(m), true, nil
 }
 
 // UpdateSubmissionStatus records delivery progress, attempts, and optional error text.

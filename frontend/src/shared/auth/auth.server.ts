@@ -143,6 +143,14 @@ export async function buildLoginRedirect(): Promise<{ url: string; cookie: strin
   return { url: authUrl.toString(), cookie };
 }
 
+function serializeSessionCookie(session: SessionData): string {
+  const cookie = serializeCookie(SESSION_COOKIE, encrypt(session), 60 * 60 * 24 * 7);
+  if (Buffer.byteLength(cookie) > 4096) {
+    throw new Error("Session cookie exceeds browser limit");
+  }
+  return cookie;
+}
+
 export async function handleOidcCallback(
   request: Request,
 ): Promise<{ sessionCookie: string; clearFlowCookie: string }> {
@@ -185,10 +193,7 @@ export async function handleOidcCallback(
     sub: claims?.sub ?? "",
   };
 
-  const sessionCookie = serializeCookie(SESSION_COOKIE, encrypt(session), 60 * 60 * 24 * 7);
-  if (Buffer.byteLength(sessionCookie) > 4096) {
-    throw new Error("Session cookie exceeds browser limit");
-  }
+  const sessionCookie = serializeSessionCookie(session);
   return {
     sessionCookie,
     clearFlowCookie: serializeCookie(OIDC_FLOW_COOKIE, "", 0),
@@ -225,7 +230,7 @@ export async function getValidSession(
     };
     return {
       session: updated,
-      refreshedCookie: serializeCookie(SESSION_COOKIE, encrypt(updated), 60 * 60 * 24 * 7),
+      refreshedCookie: serializeSessionCookie(updated),
     };
   } catch {
     return null;
