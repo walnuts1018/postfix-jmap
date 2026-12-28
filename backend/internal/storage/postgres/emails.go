@@ -484,7 +484,7 @@ func EmailInMailboxExpr(mailboxID string) bob.Expression {
 	}
 	return psql.Exists(
 		psql.Select(
-			sm.Columns(psql.Arg(1)),
+			sm.Columns(psql.Raw("1")),
 			sm.From(models.EmailMailboxes.Name()),
 			sm.Where(psql.And(
 				models.EmailMailboxes.Columns.EmailID.EQ(models.Emails.Columns.ID),
@@ -506,7 +506,7 @@ func EmailInMailboxOtherThanExpr(mailboxIDs []string) bob.Expression {
 	}
 	return psql.Exists(
 		psql.Select(
-			sm.Columns(psql.Arg(1)),
+			sm.Columns(psql.Raw("1")),
 			sm.From(models.EmailMailboxes.Name()),
 			sm.Where(psql.And(
 				models.EmailMailboxes.Columns.EmailID.EQ(models.Emails.Columns.ID),

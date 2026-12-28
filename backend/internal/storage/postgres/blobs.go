@@ -139,14 +139,14 @@ func (db *DB) ListOrphanBlobs(ctx context.Context, minAge time.Duration, limit i
 		models.SelectWhere.Blobs.CreatedAt.LT(cutoff),
 		sm.Where(psql.Not(psql.Exists(
 			psql.Select(
-				sm.Columns(psql.Arg(1)),
+				sm.Columns(psql.Raw("1")),
 				sm.From(models.AccountBlobs.Name()),
 				sm.Where(models.AccountBlobs.Columns.BlobSha256.EQ(models.Blobs.Columns.Sha256)),
 			),
 		))),
 		sm.Where(psql.Not(psql.Exists(
 			psql.Select(
-				sm.Columns(psql.Arg(1)),
+				sm.Columns(psql.Raw("1")),
 				sm.From(models.EmailSubmissions.Name()),
 				sm.Where(models.EmailSubmissions.Columns.RawBlobSha256.EQ(models.Blobs.Columns.Sha256)),
 			),
@@ -173,14 +173,14 @@ func (db *DB) DeleteBlobMeta(ctx context.Context, digest string, minAge time.Dur
 		models.DeleteWhere.Blobs.CreatedAt.LT(cutoff),
 		dm.Where(psql.Not(psql.Exists(
 			psql.Select(
-				sm.Columns(psql.Arg(1)),
+				sm.Columns(psql.Raw("1")),
 				sm.From(models.AccountBlobs.Name()),
 				sm.Where(models.AccountBlobs.Columns.BlobSha256.EQ(models.Blobs.Columns.Sha256)),
 			),
 		))),
 		dm.Where(psql.Not(psql.Exists(
 			psql.Select(
-				sm.Columns(psql.Arg(1)),
+				sm.Columns(psql.Raw("1")),
 				sm.From(models.EmailSubmissions.Name()),
 				sm.Where(models.EmailSubmissions.Columns.RawBlobSha256.EQ(models.Blobs.Columns.Sha256)),
 			),
