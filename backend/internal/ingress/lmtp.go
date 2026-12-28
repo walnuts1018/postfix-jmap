@@ -41,9 +41,10 @@ func (b *LMTPBackend) NewSession(_ *smtp.Conn) (smtp.Session, error) {
 }
 
 type lmtpSession struct {
-	backend    *LMTPBackend
-	from       string
-	recipients []domain.Account
+	backend       *LMTPBackend
+	from          string
+	recipients    []domain.Account
+	rcptAddresses []string
 }
 
 func (s *lmtpSession) Mail(from string, _ *smtp.MailOptions) error {
@@ -76,6 +77,7 @@ func (s *lmtpSession) Rcpt(to string, _ *smtp.RcptOptions) error {
 		}
 	}
 	s.recipients = append(s.recipients, acct)
+	s.rcptAddresses = append(s.rcptAddresses, to)
 	return nil
 }
 
@@ -90,9 +92,23 @@ func (s *lmtpSession) Data(r io.Reader) error {
 	return s.backend.Deliver(ctx, raw, s.recipients)
 }
 
+func (s *lmtpSession) LMTPData(r io.Reader, status smtp.StatusCollector) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	raw, err := io.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	for i, acct := range s.recipients {
+		status.SetStatus(s.rcptAddresses[i], s.backend.Deliver(ctx, raw, []domain.Account{acct}))
+	}
+	return nil
+}
+
 func (s *lmtpSession) Reset() {
 	s.from = ""
 	s.recipients = nil
+	s.rcptAddresses = nil
 }
 
 func (s *lmtpSession) Logout() error {
@@ -159,7 +175,7 @@ func (b *LMTPBackend) Deliver(ctx context.Context, raw []byte, recipients []doma
 			return err
 		}
 
-		bs := parsed.BodyStructure
+		bs := cloneBodyPart(parsed.BodyStructure)
 		for _, ad := range attDigests {
 			aBlobID, err := postgres.RegisterBlobTx(ctx, tx, acct.ID, ad.digest, ad.ct, ad.size)
 			if err != nil {
@@ -240,4 +256,15 @@ func assignBlobID(part *domain.BodyPart, targetPartID, blobID string) bool {
 		}
 	}
 	return false
+}
+
+func cloneBodyPart(part domain.BodyPart) domain.BodyPart {
+	if part.SubParts != nil {
+		parts := make([]domain.BodyPart, len(part.SubParts))
+		for i, child := range part.SubParts {
+			parts[i] = cloneBodyPart(child)
+		}
+		part.SubParts = parts
+	}
+	return part
 }
