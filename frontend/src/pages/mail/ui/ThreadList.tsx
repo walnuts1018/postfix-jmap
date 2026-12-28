@@ -65,7 +65,7 @@ export function ThreadList({
               className={cn(
                 "rounded-md px-2 py-1 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                 filterMode === opt.value
-                  ? "bg-ink text-white"
+                  ? "bg-ink text-surface"
                   : "text-ink-muted hover:bg-surface-muted hover:text-ink",
               )}
             >
@@ -132,7 +132,7 @@ export function ThreadList({
                       </span>
                       {flagged ? (
                         <Star
-                          className="size-3.5 shrink-0 fill-amber-400 text-amber-500"
+                          className="size-3.5 shrink-0 fill-current text-star"
                           aria-label="Starred"
                         />
                       ) : null}

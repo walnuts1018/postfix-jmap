@@ -32,7 +32,7 @@ export function Dialog({ open, onClose, title, children, className }: DialogProp
           >
             <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
               <DialogPrimitive.Title className="text-base font-semibold text-balance text-ink">
-          {title}
+                {title}
               </DialogPrimitive.Title>
               <DialogPrimitive.Close
                 render={

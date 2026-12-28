@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { Paperclip, Send, X } from "lucide-react";
-import { type DragEvent, type FormEvent, useEffect, useId, useState } from "react";
+import { type DragEvent, type SyntheticEvent, useEffect, useId, useState } from "react";
 
 import { type JMAPMailbox, type MailAccount, saveDraft, sendEmail, uploadBlob } from "#/shared/api";
 import { formatBytes } from "#/shared/lib";
@@ -142,7 +142,7 @@ export function Composer({
     void handleFiles(e.dataTransfer.files);
   }
 
-  function handleSubmit(e: FormEvent) {
+  function handleSubmit(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     sendMutation.mutate();
   }
@@ -179,7 +179,6 @@ export function Composer({
               value={to}
               onChange={(e) => setTo(e.target.value)}
               placeholder="recipient@example.com"
-              autoFocus
               required
             />
           </div>

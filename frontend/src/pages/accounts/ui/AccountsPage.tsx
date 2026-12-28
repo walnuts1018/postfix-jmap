@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, MailPlus, Trash2, UserPlus } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { type SyntheticEvent, useId, useState } from "react";
 
 import {
   createAccount,
@@ -89,7 +89,7 @@ export function AccountsPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["grants", selected?.id] }),
   });
 
-  function handleCreate(e: FormEvent) {
+  function handleCreate(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!localPart.trim()) {
       return;
@@ -97,7 +97,7 @@ export function AccountsPage() {
     createMutation.mutate();
   }
 
-  function handleGrant(e: FormEvent) {
+  function handleGrant(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!shareSub.trim()) {
       return;
@@ -330,7 +330,7 @@ export function AccountsPage() {
             permanently reserves the address and disables access.
           </p>
           <div className="flex justify-end gap-2">
-            <Button variant="secondary" autoFocus onClick={() => setDeleteTarget(null)}>
+            <Button variant="secondary" onClick={() => setDeleteTarget(null)}>
               Cancel
             </Button>
             <Button

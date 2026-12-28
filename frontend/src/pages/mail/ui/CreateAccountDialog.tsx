@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useId, useState } from "react";
+import { type SyntheticEvent, useId, useState } from "react";
 
 import { createAccount, type MailAccount } from "#/shared/api";
 import { Button, Dialog, Input } from "#/shared/ui";
@@ -35,7 +35,7 @@ export function CreateAccountDialog({ open, onClose, onCreated }: CreateAccountD
     },
   });
 
-  function handleSubmit(e: FormEvent) {
+  function handleSubmit(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!localPart.trim()) {
       setError("Enter a local part");
@@ -60,7 +60,6 @@ export function CreateAccountDialog({ open, onClose, onCreated }: CreateAccountD
               onChange={(e) => setLocalPart(e.target.value)}
               placeholder="name"
               autoComplete="off"
-              autoFocus
               required
               aria-invalid={error ? "true" : undefined}
               aria-describedby={error ? errId : undefined}

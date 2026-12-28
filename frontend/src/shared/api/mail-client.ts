@@ -20,6 +20,138 @@ interface JMAPResponse {
   sessionState: string;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function expectRecord(value: unknown, label: string): Record<string, unknown> {
+  if (!isRecord(value)) {
+    throw new Error(`Invalid ${label} response`);
+  }
+  return value;
+}
+
+function expectString(value: unknown, label: string): string {
+  if (typeof value !== "string") {
+    throw new Error(`Invalid ${label} response`);
+  }
+  return value;
+}
+
+function expectNumber(value: unknown, label: string): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(`Invalid ${label} response`);
+  }
+  return value;
+}
+
+function parseJmapResponse(value: unknown): JMAPResponse {
+  const response = expectRecord(value, "JMAP");
+  if (!Array.isArray(response.methodResponses)) {
+    throw new Error("Invalid JMAP response");
+  }
+  const methodResponses = response.methodResponses.map((invocation): JMAPInvocation => {
+    if (!Array.isArray(invocation) || invocation.length !== 3 || !isRecord(invocation[1])) {
+      throw new Error("Invalid JMAP method response");
+    }
+    return [
+      expectString(invocation[0], "JMAP method"),
+      invocation[1],
+      expectString(invocation[2], "JMAP call id"),
+    ];
+  });
+  const createdIds = response.createdIds;
+  if (createdIds !== undefined && !isRecord(createdIds)) {
+    throw new Error("Invalid JMAP created IDs");
+  }
+  return {
+    methodResponses,
+    ...(isRecord(createdIds)
+      ? {
+          createdIds: Object.fromEntries(
+            Object.entries(createdIds).map(([key, id]) => [
+              key,
+              expectString(id, "JMAP created ID"),
+            ]),
+          ),
+        }
+      : {}),
+    sessionState: expectString(response.sessionState, "JMAP session state"),
+  };
+}
+
+function isJmapEmail(value: unknown): value is JMAPEmail {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === "string" &&
+    typeof value.blobId === "string" &&
+    typeof value.threadId === "string" &&
+    isRecord(value.mailboxIds) &&
+    isRecord(value.keywords) &&
+    typeof value.size === "number" &&
+    typeof value.receivedAt === "string" &&
+    (typeof value.sentAt === "string" || value.sentAt === null) &&
+    Array.isArray(value.from) &&
+    Array.isArray(value.to) &&
+    Array.isArray(value.cc) &&
+    typeof value.subject === "string" &&
+    typeof value.preview === "string" &&
+    typeof value.hasAttachment === "boolean"
+  );
+}
+
+function parseMailbox(value: unknown): JMAPMailbox {
+  const mailbox = expectRecord(value, "mailbox");
+  return {
+    id: expectString(mailbox.id, "mailbox id"),
+    name: expectString(mailbox.name, "mailbox name"),
+    parentId: mailbox.parentId === null ? null : expectString(mailbox.parentId, "mailbox parent"),
+    role: mailbox.role === null ? null : expectString(mailbox.role, "mailbox role"),
+    sortOrder: expectNumber(mailbox.sortOrder, "mailbox sort order"),
+    totalEmails: expectNumber(mailbox.totalEmails, "mailbox total count"),
+    unreadEmails: expectNumber(mailbox.unreadEmails, "mailbox unread count"),
+    totalThreads: expectNumber(mailbox.totalThreads, "mailbox thread count"),
+    unreadThreads: expectNumber(mailbox.unreadThreads, "mailbox unread thread count"),
+  };
+}
+
+function parseMailAccount(value: unknown): MailAccount {
+  const account = expectRecord(value, "account");
+  const role = account.role;
+  if (role !== "owner" && role !== "delegate" && role !== "read_only" && role !== "sender_only") {
+    throw new Error("Invalid account role response");
+  }
+  return {
+    id: expectString(account.id, "account id"),
+    address: expectString(account.address, "account address"),
+    displayName: expectString(account.displayName, "account display name"),
+    stateSeq: expectNumber(account.stateSeq, "account state sequence"),
+    quotaBytes: expectNumber(account.quotaBytes, "account quota"),
+    usedBytes: expectNumber(account.usedBytes, "account usage"),
+    role,
+    createdAt: expectString(account.createdAt, "account creation date"),
+  };
+}
+
+function parseJmapAccounts(value: Record<string, unknown>): JMAPSession["accounts"] {
+  return Object.fromEntries(
+    Object.entries(value).map(([id, account]) => {
+      const parsed = expectRecord(account, "JMAP account");
+      if (typeof parsed.isPersonal !== "boolean" || typeof parsed.isReadOnly !== "boolean") {
+        throw new Error("Invalid JMAP account response");
+      }
+      return [
+        id,
+        {
+          name: expectString(parsed.name, "JMAP account name"),
+          isPersonal: parsed.isPersonal,
+          isReadOnly: parsed.isReadOnly,
+        },
+      ];
+    }),
+  );
+}
+
 async function fetchJson(input: string, init?: RequestInit): Promise<unknown> {
   const headers = new Headers(init?.headers);
   if (!headers.has("Content-Type")) {
@@ -49,20 +181,40 @@ async function fetchJson(input: string, init?: RequestInit): Promise<unknown> {
 }
 
 export async function getSession(): Promise<JMAPSession> {
-  return (await fetchJson("/proxy/jmap/session")) as JMAPSession;
+  const session = expectRecord(await fetchJson("/proxy/jmap/session"), "JMAP session");
+  if (!isRecord(session.accounts) || !isRecord(session.primaryAccounts)) {
+    throw new Error("Invalid JMAP session response");
+  }
+  return {
+    accounts: parseJmapAccounts(session.accounts),
+    primaryAccounts: Object.fromEntries(
+      Object.entries(session.primaryAccounts).map(([key, id]) => [
+        key,
+        expectString(id, "primary account id"),
+      ]),
+    ),
+    username: expectString(session.username, "JMAP username"),
+    apiUrl: expectString(session.apiUrl, "JMAP API URL"),
+    downloadUrl: expectString(session.downloadUrl, "JMAP download URL"),
+    uploadUrl: expectString(session.uploadUrl, "JMAP upload URL"),
+    eventSourceUrl: expectString(session.eventSourceUrl, "JMAP event source URL"),
+    state: expectString(session.state, "JMAP state"),
+  };
 }
 
 export async function callJmap(methodCalls: JMAPInvocation[]): Promise<JMAPResponse> {
-  return (await fetchJson("/proxy/jmap/api", {
-    method: "POST",
-    body: JSON.stringify({ using: JMAP_USING, methodCalls }),
-  })) as JMAPResponse;
+  return parseJmapResponse(
+    await fetchJson("/proxy/jmap/api", {
+      method: "POST",
+      body: JSON.stringify({ using: JMAP_USING, methodCalls }),
+    }),
+  );
 }
 
 export async function listMailboxes(accountId: string): Promise<JMAPMailbox[]> {
   const res = await callJmap([["Mailbox/get", { accountId, ids: null }, "m0"]]);
   const list = res.methodResponses[0]?.[1]?.["list"];
-  return Array.isArray(list) ? (list as JMAPMailbox[]) : [];
+  return Array.isArray(list) ? list.map(parseMailbox) : [];
 }
 
 export interface EmailQueryFilter {
@@ -121,7 +273,7 @@ export async function queryEmails(
     ([name, , callId]) => name === "Email/get" && callId === "g0",
   );
   const list = getResp?.[1]?.["list"];
-  return Array.isArray(list) ? (list as JMAPEmail[]) : [];
+  return Array.isArray(list) ? list.filter(isJmapEmail) : [];
 }
 
 export async function getEmailDetail(
@@ -144,7 +296,7 @@ export async function getEmailDetail(
   if (!Array.isArray(list) || list.length === 0) {
     return null;
   }
-  return list[0] as JMAPEmail;
+  return isJmapEmail(list[0]) ? list[0] : null;
 }
 
 export async function updateEmailKeywords(
@@ -186,7 +338,12 @@ export async function uploadBlob(
   if (!res.ok) {
     throw new Error(`Upload failed (${res.status})`);
   }
-  return (await res.json()) as { blobId: string; type: string; size: number };
+  const result = expectRecord(await res.json(), "upload");
+  return {
+    blobId: expectString(result.blobId, "upload blob ID"),
+    type: expectString(result.type, "upload content type"),
+    size: expectNumber(result.size, "upload size"),
+  };
 }
 
 export async function sendEmail(params: {
@@ -289,22 +446,27 @@ export function downloadBlobUrl(
 }
 
 export async function listAccounts(): Promise<MailAccount[]> {
-  const res = (await fetchJson("/proxy/api/v1/accounts")) as { accounts: MailAccount[] };
-  return res.accounts;
+  const res = expectRecord(await fetchJson("/proxy/api/v1/accounts"), "accounts");
+  if (!Array.isArray(res.accounts)) throw new Error("Invalid accounts response");
+  return res.accounts.map(parseMailAccount);
 }
 
 export async function createAccount(localPart: string, displayName: string): Promise<MailAccount> {
-  return (await fetchJson("/proxy/api/v1/accounts", {
-    method: "POST",
-    body: JSON.stringify({ localPart, displayName }),
-  })) as MailAccount;
+  return parseMailAccount(
+    await fetchJson("/proxy/api/v1/accounts", {
+      method: "POST",
+      body: JSON.stringify({ localPart, displayName }),
+    }),
+  );
 }
 
 export async function updateAccount(accountId: string, displayName: string): Promise<MailAccount> {
-  return (await fetchJson(`/proxy/api/v1/accounts/${encodeURIComponent(accountId)}`, {
-    method: "PATCH",
-    body: JSON.stringify({ displayName }),
-  })) as MailAccount;
+  return parseMailAccount(
+    await fetchJson(`/proxy/api/v1/accounts/${encodeURIComponent(accountId)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ displayName }),
+    }),
+  );
 }
 
 export async function deleteAccount(accountId: string): Promise<void> {
@@ -314,10 +476,24 @@ export async function deleteAccount(accountId: string): Promise<void> {
 }
 
 export async function listAccountGrants(accountId: string): Promise<AccountGrant[]> {
-  const res = (await fetchJson(
-    `/proxy/api/v1/accounts/${encodeURIComponent(accountId)}/grants`,
-  )) as { grants: AccountGrant[] };
-  return res.grants;
+  const res = expectRecord(
+    await fetchJson(`/proxy/api/v1/accounts/${encodeURIComponent(accountId)}/grants`),
+    "account grants",
+  );
+  if (!Array.isArray(res.grants)) throw new Error("Invalid grants response");
+  return res.grants.map((value) => {
+    const grant = expectRecord(value, "account grant");
+    const role = grant.role;
+    if (role !== "owner" && role !== "delegate" && role !== "read_only" && role !== "sender_only") {
+      throw new Error("Invalid account grant role response");
+    }
+    return {
+      accountId: expectString(grant.accountId, "grant account ID"),
+      zitadelSub: expectString(grant.zitadelSub, "grant subject"),
+      role,
+      createdAt: expectString(grant.createdAt, "grant creation date"),
+    } satisfies AccountGrant;
+  });
 }
 
 export async function upsertAccountGrant(

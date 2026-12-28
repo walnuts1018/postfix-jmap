@@ -83,7 +83,7 @@ export function MessageView({
               onClick={() => onToggleFlag(email)}
             >
               <Star
-                className={flagged ? "size-4 fill-amber-400 text-amber-500" : "size-4"}
+                className={flagged ? "size-4 fill-current text-star" : "size-4"}
                 aria-hidden="true"
               />
             </Button>
@@ -144,7 +144,7 @@ export function MessageView({
             sandbox="allow-popups allow-popups-to-escape-sandbox"
             referrerPolicy="no-referrer"
             srcDoc={buildSandboxedSrcDoc(sanitized.html)}
-            className="h-full min-h-96 w-full border-0 bg-surface"
+            className="size-full min-h-96 border-0 bg-surface"
           />
         ) : (
           <pre className="p-6 font-sans text-sm leading-relaxed text-pretty whitespace-pre-wrap text-ink">

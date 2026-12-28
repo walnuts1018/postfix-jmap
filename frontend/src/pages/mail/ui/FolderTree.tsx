@@ -25,6 +25,7 @@ function FolderIcon({ role }: { role: string | null }) {
       return <Trash2 className="size-4 shrink-0" aria-hidden="true" />;
     case "archive":
       return <Archive className="size-4 shrink-0" aria-hidden="true" />;
+    case null:
     default:
       return <Folder className="size-4 shrink-0" aria-hidden="true" />;
   }

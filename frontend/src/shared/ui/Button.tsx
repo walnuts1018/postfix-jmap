@@ -8,10 +8,10 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: "bg-accent text-white hover:bg-accent-hover",
+        primary: "bg-accent text-surface hover:bg-accent-hover",
         secondary: "border border-border bg-surface text-ink hover:bg-surface-muted",
         ghost: "text-ink-muted hover:bg-surface-muted hover:text-ink",
-        danger: "bg-danger text-white hover:bg-red-700",
+        danger: "bg-danger text-surface hover:bg-red-700",
       },
       size: {
         sm: "h-8 px-2.5 text-xs",
