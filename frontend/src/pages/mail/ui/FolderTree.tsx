@@ -1,3 +1,4 @@
+import { type TFunction } from "i18next";
 import { AlertOctagon, Archive, FileEdit, Folder, Inbox, Send, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -10,6 +11,26 @@ export interface FolderTreeProps {
   mailboxes: JMAPMailbox[];
   selectedMailboxId: string | null;
   onSelect: (mailboxId: string) => void;
+}
+
+export function getMailboxLabel(mailbox: JMAPMailbox, t: TFunction): string {
+  switch (mailbox.role) {
+    case "inbox":
+      return t("mail.folderRoles.inbox");
+    case "drafts":
+      return t("mail.folderRoles.drafts");
+    case "sent":
+      return t("mail.folderRoles.sent");
+    case "junk":
+      return t("mail.folderRoles.junk");
+    case "trash":
+      return t("mail.folderRoles.trash");
+    case "archive":
+      return t("mail.folderRoles.archive");
+    case null:
+    default:
+      return mailbox.name;
+  }
 }
 
 function FolderIcon({ role, active }: { role: string | null; active: boolean }) {
@@ -60,7 +81,7 @@ export function FolderTree({ mailboxes, selectedMailboxId, onSelect }: FolderTre
               >
                 <span className="flex min-w-0 items-center gap-2.5">
                   <FolderIcon role={mb.role} active={active} />
-                  <span className="truncate">{mb.name}</span>
+                  <span className="truncate">{getMailboxLabel(mb, t)}</span>
                 </span>
                 {mb.unreadEmails > 0 ? (
                   <Badge variant={active ? "accent" : "neutral"}>{mb.unreadEmails}</Badge>

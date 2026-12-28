@@ -24,6 +24,14 @@
     "compose": "作成",
     "accounts": "アカウント",
     "folders": "フォルダ",
+    "folderRoles": {
+      "inbox": "受信トレイ",
+      "drafts": "下書き",
+      "sent": "送信済み",
+      "junk": "迷惑メール",
+      "trash": "ゴミ箱",
+      "archive": "アーカイブ"
+    },
     "messages": "メッセージ",
     "openFolders": "フォルダを開く",
     "backToMessages": "メッセージ一覧に戻る",
@@ -58,11 +66,16 @@
     "messageActions": "メッセージ操作",
     "messageContent": "メッセージ本文",
     "shortcuts": {
+      "title": "キーボードショートカット",
+      "open": "キーボードショートカット",
       "navigate": "移動",
       "compose": "作成",
       "reply": "返信",
+      "forward": "転送",
       "star": "スター",
-      "trash": "ゴミ箱"
+      "trash": "ゴミ箱",
+      "back": "一覧に戻る",
+      "send": "作成画面から送信"
     },
     "actions": {
       "star": "スターを付ける",

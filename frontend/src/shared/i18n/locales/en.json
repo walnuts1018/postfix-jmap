@@ -24,6 +24,14 @@
     "compose": "Compose",
     "accounts": "Accounts",
     "folders": "Folders",
+    "folderRoles": {
+      "inbox": "Inbox",
+      "drafts": "Drafts",
+      "sent": "Sent",
+      "junk": "Junk",
+      "trash": "Trash",
+      "archive": "Archive"
+    },
     "messages": "Messages",
     "openFolders": "Open folders",
     "backToMessages": "Back to messages",
@@ -58,11 +66,16 @@
     "messageActions": "Message actions",
     "messageContent": "Message content",
     "shortcuts": {
+      "title": "Keyboard shortcuts",
+      "open": "Keyboard shortcuts",
       "navigate": "Navigate",
       "compose": "Compose",
       "reply": "Reply",
+      "forward": "Forward",
       "star": "Star",
-      "trash": "Trash"
+      "trash": "Trash",
+      "back": "Back to messages",
+      "send": "Send from composer"
     },
     "actions": {
       "star": "Star message",

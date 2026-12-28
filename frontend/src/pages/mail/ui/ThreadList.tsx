@@ -1,4 +1,5 @@
 import { Inbox, Paperclip, RefreshCw, Search, Star, X } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { JMAPEmail } from "#/shared/api";
@@ -42,6 +43,17 @@ export function ThreadList({
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? i18n.language;
   const hasFilters = Boolean(searchQuery.trim()) || filterMode !== "all";
+  const listRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!selectedEmailId || !listRef.current) {
+      return;
+    }
+    const row = listRef.current.querySelector<HTMLButtonElement>(
+      `button[data-email-id="${CSS.escape(selectedEmailId)}"]`,
+    );
+    row?.scrollIntoView({ block: "nearest" });
+  }, [selectedEmailId]);
 
   return (
     <section
@@ -125,6 +137,7 @@ export function ThreadList({
       </div>
 
       <div
+        ref={listRef}
         className="pane-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain"
         aria-busy={isLoading}
       >
@@ -167,6 +180,7 @@ export function ThreadList({
                 <li key={email.id}>
                   <button
                     type="button"
+                    data-email-id={email.id}
                     onClick={() => onSelect(email)}
                     aria-current={selected ? "true" : undefined}
                     className={cn(

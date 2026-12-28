@@ -298,11 +298,11 @@ export function MessageView({
                 {formatFullDateTime(email.receivedAt, locale)}
               </time>
             </div>
-            <div translate="no" className="truncate text-xs text-ink-muted">
+            <div translate="no" className="line-clamp-2 text-xs wrap-break-word text-ink-muted">
               {t("mail.headers.to")} {toStr || "—"}
             </div>
             {ccStr ? (
-              <div translate="no" className="truncate text-xs text-ink-muted">
+              <div translate="no" className="line-clamp-2 text-xs wrap-break-word text-ink-muted">
                 {t("mail.headers.cc")} {ccStr}
               </div>
             ) : null}

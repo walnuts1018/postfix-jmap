@@ -1,6 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, LogOut, Mail, MailPlus, Menu, PenSquare, Settings } from "lucide-react";
+import {
+  ArrowLeft,
+  Keyboard,
+  LogOut,
+  Mail,
+  MailPlus,
+  Menu,
+  PenSquare,
+  Settings,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -20,7 +29,8 @@ import { Button } from "#/shared/ui";
 import { AccountSwitcher } from "./AccountSwitcher.tsx";
 import { Composer } from "./Composer.tsx";
 import { CreateAccountDialog } from "./CreateAccountDialog.tsx";
-import { FolderTree } from "./FolderTree.tsx";
+import { FolderTree, getMailboxLabel } from "./FolderTree.tsx";
+import { KeyboardShortcutsDialog } from "./KeyboardShortcutsDialog.tsx";
 import { MessageView } from "./MessageView.tsx";
 import { type ListFilterMode, ThreadList } from "./ThreadList.tsx";
 
@@ -35,6 +45,7 @@ export function MailPage() {
   const [mobilePanel, setMobilePanel] = useState<"folders" | "messages" | "detail">("messages");
   const [createOpen, setCreateOpen] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [composeDefaults, setComposeDefaults] = useState({ to: "", subject: "", body: "" });
 
   const accountsQuery = useQuery({
@@ -60,6 +71,17 @@ export function MailPage() {
       ? selectedMailboxId
       : (mailboxes.find((m) => m.role === "inbox")?.id ?? mailboxes[0]?.id ?? null);
   const activeMailbox = mailboxes.find((m) => m.id === effectiveMailboxId) ?? null;
+  const activeMailboxLabel = activeMailbox ? getMailboxLabel(activeMailbox, t) : null;
+
+  useEffect(() => {
+    const appName = t("common.appName");
+    if (!activeMailbox || !activeMailboxLabel) {
+      document.title = appName;
+      return;
+    }
+    const prefix = activeMailbox.unreadEmails > 0 ? `(${activeMailbox.unreadEmails}) ` : "";
+    document.title = `${prefix}${activeMailboxLabel} | ${appName}`;
+  }, [activeMailbox, activeMailboxLabel, t]);
 
   const filter: EmailQueryFilter = useMemo(() => {
     const f: EmailQueryFilter = {};
@@ -156,10 +178,13 @@ export function MailPage() {
       ) {
         return;
       }
-      if (createOpen || composeOpen || e.metaKey || e.ctrlKey || e.altKey) {
+      if (createOpen || composeOpen || shortcutsOpen || e.metaKey || e.ctrlKey || e.altKey) {
         return;
       }
-      if (e.key === "Escape" && mobilePanel === "detail") {
+      if (e.key === "?") {
+        e.preventDefault();
+        setShortcutsOpen(true);
+      } else if (e.key === "Escape" && mobilePanel === "detail") {
         setMobilePanel("messages");
       } else if (e.key === "c") {
         e.preventDefault();
@@ -213,6 +238,7 @@ export function MailPage() {
     flagMutation,
     createOpen,
     composeOpen,
+    shortcutsOpen,
     mobilePanel,
     isReadOnly,
   ]);
@@ -399,7 +425,20 @@ export function MailPage() {
               </Button>
             </form>
           </div>
-          <LanguageSwitcher className="w-full justify-between px-1" />
+          <div className="flex items-center justify-between gap-1 px-1">
+            <LanguageSwitcher />
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7 text-ink-subtle"
+              aria-label={t("mail.shortcuts.open")}
+              aria-keyshortcuts="?"
+              title={t("mail.shortcuts.open")}
+              onClick={() => setShortcutsOpen(true)}
+            >
+              <Keyboard className="size-3.5" aria-hidden="true" />
+            </Button>
+          </div>
         </div>
       </aside>
 
@@ -415,7 +454,7 @@ export function MailPage() {
           >
             <Menu className="size-4" aria-hidden="true" />
             <span className="truncate font-semibold text-ink">
-              {activeMailbox?.name ?? t("mail.folders")}
+              {activeMailboxLabel ?? t("mail.folders")}
             </span>
           </Button>
           <Button
@@ -440,7 +479,7 @@ export function MailPage() {
           </div>
         ) : !mailboxesQuery.isError ? (
           <ThreadList
-            folderName={activeMailbox?.name ?? t("mail.messages")}
+            folderName={activeMailboxLabel ?? t("mail.messages")}
             emails={emails}
             isLoading={emailsQuery.isLoading || mailboxesQuery.isLoading}
             isFetching={emailsQuery.isFetching}
@@ -465,7 +504,7 @@ export function MailPage() {
         <div className="flex h-12 shrink-0 items-center border-b border-border bg-surface px-2 lg:hidden">
           <Button variant="ghost" size="sm" onClick={() => setMobilePanel("messages")}>
             <ArrowLeft className="size-4" aria-hidden="true" />
-            <span>{activeMailbox?.name ?? t("mail.messages")}</span>
+            <span>{activeMailboxLabel ?? t("mail.messages")}</span>
           </Button>
         </div>
 
@@ -500,6 +539,8 @@ export function MailPage() {
         onClose={() => setCreateOpen(false)}
         onCreated={(acct) => setSelectedAccountId(acct.id)}
       />
+
+      <KeyboardShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
       {composeOpen ? (
         <Composer

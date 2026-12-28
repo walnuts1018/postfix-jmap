@@ -443,14 +443,19 @@ export function AccountsPage() {
                       {t("common.tryAgain")}
                     </Button>
                   </div>
-                ) : (grantsQuery.data ?? []).length === 0 ? (
+                ) : grantsQuery.isPending ? (
+                  <div className="space-y-2 rounded-lg border border-border p-3">
+                    <div className="h-4 w-2/3 animate-pulse rounded bg-surface-muted" />
+                    <div className="h-4 w-1/2 animate-pulse rounded bg-surface-muted" />
+                  </div>
+                ) : grantsQuery.data.length === 0 ? (
                   <div className="flex items-center gap-2 rounded-lg bg-surface-muted px-3 py-2.5 text-xs text-ink-muted">
                     <Users className="size-3.5 text-ink-subtle" aria-hidden="true" />
                     {t("accounts.onlyYouAccess")}
                   </div>
                 ) : (
                   <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-                    {(grantsQuery.data ?? []).map((g) => (
+                    {grantsQuery.data.map((g) => (
                       <li
                         key={g.zitadelSub}
                         className="flex items-center justify-between gap-2 px-3 py-2.5 text-sm"
