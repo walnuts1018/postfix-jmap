@@ -10,6 +10,8 @@ psql:
   schemas:
     - public
   shared_schema: public
+  except:
+    goose_db_version:
 plugins:
   dbinfo:
     destination: ./internal/storage/postgres/dbinfo

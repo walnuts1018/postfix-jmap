@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"strconv"
 	"strings"
 	"time"
 
@@ -74,7 +73,7 @@ type EmailsQuery = *psql.ViewQuery[*Email, EmailSlice]
 
 // emailR is where relationships are stored.
 type emailR struct {
-	Mailboxes          MailboxSlice         `json:"Mailboxes"`          // email_mailboxes.email_mailboxes_email_id_fkeyemail_mailboxes.email_mailboxes_mailbox_id_fkey
+	EmailMailboxes     EmailMailboxSlice    `json:"EmailMailboxes"`     // email_mailboxes.email_mailboxes_email_account_fk
 	EmailSubmissions   EmailSubmissionSlice `json:"EmailSubmissions"`   // email_submissions.email_submissions_email_id_fkey
 	Account            *Account             `json:"Account"`            // emails.emails_account_id_fkey
 	RawBlobAccountBlob *AccountBlob         `json:"RawBlobAccountBlob"` // emails.emails_raw_blob_id_fkey
@@ -87,7 +86,7 @@ type emailR struct {
 
 // emailRLoaded tracks which relationships on Email have been loaded.
 type emailRLoaded struct {
-	Mailboxes          bool `json:"Mailboxes"`          // email_mailboxes.email_mailboxes_email_id_fkeyemail_mailboxes.email_mailboxes_mailbox_id_fkey
+	EmailMailboxes     bool `json:"EmailMailboxes"`     // email_mailboxes.email_mailboxes_email_account_fk
 	EmailSubmissions   bool `json:"EmailSubmissions"`   // email_submissions.email_submissions_email_id_fkey
 	Account            bool `json:"Account"`            // emails.emails_account_id_fkey
 	RawBlobAccountBlob bool `json:"RawBlobAccountBlob"` // emails.emails_raw_blob_id_fkey
@@ -1200,31 +1199,32 @@ func (o EmailSlice) ReloadAll(ctx context.Context, exec bob.Executor) error {
 	return nil
 }
 
-// Mailboxes starts a query for related objects on mailboxes
-func (o *Email) Mailboxes(mods ...bob.Mod[*dialect.SelectQuery]) MailboxesQuery {
-	return Mailboxes.Query(append(mods,
-		sm.InnerJoin(EmailMailboxes.NameAsExpr()).On(
-			Mailboxes.Columns.ID.EQ(EmailMailboxes.Columns.MailboxID)),
-		sm.Where(EmailMailboxes.Columns.EmailID.EQ(psql.Arg(o.ID))),
+// EmailMailboxes starts a query for related objects on email_mailboxes
+func (o *Email) EmailMailboxes(mods ...bob.Mod[*dialect.SelectQuery]) EmailMailboxesQuery {
+	return EmailMailboxes.Query(append(mods,
+		sm.Where(EmailMailboxes.Columns.EmailID.EQ(psql.Arg(o.ID))), sm.Where(EmailMailboxes.Columns.AccountID.EQ(psql.Arg(o.AccountID))),
 	)...)
 }
 
-func (os EmailSlice) Mailboxes(mods ...bob.Mod[*dialect.SelectQuery]) MailboxesQuery {
+func (os EmailSlice) EmailMailboxes(mods ...bob.Mod[*dialect.SelectQuery]) EmailMailboxesQuery {
 	pkID := make(pgtypes.Array[uuid.UUID], 0, len(os))
+
+	pkAccountID := make(pgtypes.Array[uuid.UUID], 0, len(os))
 
 	for _, o := range os {
 		if o == nil {
 			continue
 		}
 		pkID = append(pkID, o.ID)
+		pkAccountID = append(pkAccountID, o.AccountID)
 	}
-	PKArgExpr := psql.Any(psql.Cast(psql.Arg(pkID), "uuid[]"))
 
-	return Mailboxes.Query(append(mods,
-		sm.InnerJoin(EmailMailboxes.NameAsExpr()).On(
-			Mailboxes.Columns.ID.EQ(EmailMailboxes.Columns.MailboxID),
-		),
-		sm.Where(EmailMailboxes.Columns.EmailID.EQ(PKArgExpr)),
+	return EmailMailboxes.Query(append(mods,
+		sm.InnerJoin(psql.Select(
+			sm.Distinct(),
+			sm.Columns(psql.Quote("bob_rel_keys_src", "EmailID"), psql.Quote("bob_rel_keys_src", "AccountID")),
+			sm.From(psql.F("unnest", psql.Cast(psql.Arg(pkID), "uuid[]"), psql.Cast(psql.Arg(pkAccountID), "uuid[]"))).As("bob_rel_keys_src", "EmailID", "AccountID"),
+		)).As("bob_rel_keys").On(EmailMailboxes.Columns.EmailID.EQ(psql.Quote("bob_rel_keys", "EmailID")), EmailMailboxes.Columns.AccountID.EQ(psql.Quote("bob_rel_keys", "AccountID"))),
 	)...)
 }
 
@@ -1341,60 +1341,65 @@ func (os EmailSlice) Thread(mods ...bob.Mod[*dialect.SelectQuery]) ThreadsQuery 
 	)...)
 }
 
-func attachEmailMailboxes0(ctx context.Context, exec bob.Executor, count int, email0 *Email, mailboxes2 MailboxSlice) (EmailMailboxSlice, error) {
-	setters := make([]*EmailMailboxSetter, count)
-	for i := range count {
-		setters[i] = &EmailMailboxSetter{
-			EmailID:   omit.From(email0.ID),
-			MailboxID: omit.From(mailboxes2[i].ID),
-		}
+func insertEmailEmailMailboxes0(ctx context.Context, exec bob.Executor, emailMailboxes1 []*EmailMailboxSetter, email0 *Email) (EmailMailboxSlice, error) {
+	for i := range emailMailboxes1 {
+		emailMailboxes1[i].EmailID = omit.From(email0.ID)
+		emailMailboxes1[i].AccountID = omit.From(email0.AccountID)
 	}
 
-	emailMailboxes1, err := EmailMailboxes.Insert(bob.ToMods(setters...)).All(ctx, exec)
+	ret, err := EmailMailboxes.Insert(bob.ToMods(emailMailboxes1...)).All(ctx, exec)
 	if err != nil {
-		return nil, fmt.Errorf("attachEmailMailboxes0: %w", err)
+		return ret, fmt.Errorf("insertEmailEmailMailboxes0: %w", err)
+	}
+
+	return ret, nil
+}
+
+func attachEmailEmailMailboxes0(ctx context.Context, exec bob.Executor, count int, emailMailboxes1 EmailMailboxSlice, email0 *Email) (EmailMailboxSlice, error) {
+	setter := &EmailMailboxSetter{
+		EmailID:   omit.From(email0.ID),
+		AccountID: omit.From(email0.AccountID),
+	}
+
+	err := emailMailboxes1.UpdateAll(ctx, exec, *setter)
+	if err != nil {
+		return nil, fmt.Errorf("attachEmailEmailMailboxes0: %w", err)
 	}
 
 	return emailMailboxes1, nil
 }
 
-func (email0 *Email) InsertMailboxes(ctx context.Context, exec bob.Executor, related ...*MailboxSetter) error {
+func (email0 *Email) InsertEmailMailboxes(ctx context.Context, exec bob.Executor, related ...*EmailMailboxSetter) error {
 	if len(related) == 0 {
 		return nil
 	}
 
 	var err error
 
-	inserted, err := Mailboxes.Insert(bob.ToMods(related...)).All(ctx, exec)
-	if err != nil {
-		return fmt.Errorf("inserting related objects: %w", err)
-	}
-	mailboxes2 := MailboxSlice(inserted)
-
-	_, err = attachEmailMailboxes0(ctx, exec, len(related), email0, mailboxes2)
+	emailMailboxes1, err := insertEmailEmailMailboxes0(ctx, exec, related, email0)
 	if err != nil {
 		return err
 	}
 
-	email0.R.Mailboxes = append(email0.R.Mailboxes, mailboxes2...)
+	email0.R.EmailMailboxes = append(email0.R.EmailMailboxes, emailMailboxes1...)
 
 	return nil
 }
 
-func (email0 *Email) AttachMailboxes(ctx context.Context, exec bob.Executor, related ...*Mailbox) error {
+func (email0 *Email) AttachEmailMailboxes(ctx context.Context, exec bob.Executor, related ...*EmailMailbox) error {
 	if len(related) == 0 {
 		return nil
 	}
 
 	var err error
-	mailboxes2 := MailboxSlice(related)
+	emailMailboxes1 := EmailMailboxSlice(related)
 
-	_, err = attachEmailMailboxes0(ctx, exec, len(related), email0, mailboxes2)
+	_, err = attachEmailEmailMailboxes0(ctx, exec, len(related), emailMailboxes1, email0)
 	if err != nil {
 		return err
 	}
 
-	email0.R.Mailboxes = append(email0.R.Mailboxes, mailboxes2...)
+	email0.R.EmailMailboxes = append(email0.R.EmailMailboxes, emailMailboxes1...)
 
 	return nil
 }
@@ -1671,6 +1676,21 @@ type emailWhereR[Q psql.Filterable] struct {
 	cols emailColumns
 }
 
+// HasEmailMailboxes filters parents that have a matching EmailMailboxes using a
+// correlated EXISTS subquery (semi-join). Unlike an INNER JOIN it does not
+// multiply parent rows, so no DISTINCT is needed. The optional filters are
+// applied to the subquery (i.e. to EmailMailboxes).
+func (w emailWhereR[Q]) HasEmailMailboxes(filters ...bob.Mod[*dialect.SelectQuery]) mods.Where[Q] {
+	q := psql.Select(
+		sm.Columns(psql.Raw("1")),
+		sm.From(EmailMailboxes.NameExpr()),
+		sm.Where(EmailMailboxes.Columns.EmailID.EQ(w.cols.ID)),
+		sm.Where(EmailMailboxes.Columns.AccountID.EQ(w.cols.AccountID)),
+	)
+	q.Apply(filters...)
+	return mods.Where[Q]{E: psql.Exists(q)}
+}
+
 // HasEmailSubmissions filters parents that have a matching EmailSubmissions using a
 // correlated EXISTS subquery (semi-join). Unlike an INNER JOIN it does not
 // multiply parent rows, so no DISTINCT is needed. The optional filters are
@@ -1722,23 +1742,6 @@ func (w emailWhereR[Q]) HasThread(filters ...bob.Mod[*dialect.SelectQuery]) mods
 		sm.Columns(psql.Raw("1")),
 		sm.From(Threads.NameExpr()),
 		sm.Where(Threads.Columns.ID.EQ(w.cols.ThreadID)),
-	)
-	q.Apply(filters...)
-	return mods.Where[Q]{E: psql.Exists(q)}
-}
-
-// HasMailboxes filters parents that have a matching Mailboxes (a
-// many-to-many relationship) using a correlated EXISTS subquery instead of
-// INNER JOINs, so the parent rows are not multiplied. The optional filters are
-// applied to the subquery (i.e. to Mailboxes).
-func (w emailWhereR[Q]) HasMailboxes(filters ...bob.Mod[*dialect.SelectQuery]) mods.Where[Q] {
-	q := psql.Select(
-		sm.Columns(psql.Raw("1")),
-		sm.From(EmailMailboxes.NameExpr()),
-		sm.InnerJoin(Mailboxes.NameExpr()).On(
-			Mailboxes.Columns.ID.EQ(EmailMailboxes.Columns.MailboxID),
-		),
-		sm.Where(EmailMailboxes.Columns.EmailID.EQ(w.cols.ID)),
 	)
 	q.Apply(filters...)
 	return mods.Where[Q]{E: psql.Exists(q)}
@@ -1973,14 +1976,14 @@ func (o *Email) Preload(name string, retrieved any) error {
 	}
 
 	switch name {
-	case "Mailboxes":
-		rels, ok := retrieved.(MailboxSlice)
+	case "EmailMailboxes":
+		rels, ok := retrieved.(EmailMailboxSlice)
 		if !ok {
 			return fmt.Errorf("email cannot load %T as %q", retrieved, name)
 		}
 
-		o.R.Mailboxes = rels
-		o.R.Loaded.Mailboxes = true
+		o.R.EmailMailboxes = rels
+		o.R.Loaded.EmailMailboxes = true
 
 		return nil
 	case "EmailSubmissions":
@@ -2079,7 +2082,7 @@ func buildEmailPreloader() emailPreloader {
 }
 
 type emailThenLoader[Q orm.Loadable] struct {
-	Mailboxes          func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
+	EmailMailboxes     func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
 	EmailSubmissions   func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
 	Account            func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
 	RawBlobAccountBlob func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
@@ -2087,8 +2090,8 @@ type emailThenLoader[Q orm.Loadable] struct {
 }
 
 func buildEmailThenLoader[Q orm.Loadable]() emailThenLoader[Q] {
-	type MailboxesLoadInterface interface {
-		LoadMailboxes(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
+	type EmailMailboxesLoadInterface interface {
+		LoadEmailMailboxes(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
 	}
 	type EmailSubmissionsLoadInterface interface {
 		LoadEmailSubmissions(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
@@ -2104,10 +2107,10 @@ func buildEmailThenLoader[Q orm.Loadable]() emailThenLoader[Q] {
 	}
 
 	return emailThenLoader[Q]{
-		Mailboxes: thenLoadBuilder[Q](
-			"Mailboxes",
-			func(ctx context.Context, exec bob.Executor, retrieved MailboxesLoadInterface, mods ...bob.Mod[*dialect.SelectQuery]) error {
-				return retrieved.LoadMailboxes(ctx, exec, mods...)
+		EmailMailboxes: thenLoadBuilder[Q](
+			"EmailMailboxes",
+			func(ctx context.Context, exec bob.Executor, retrieved EmailMailboxesLoadInterface, mods ...bob.Mod[*dialect.SelectQuery]) error {
+				return retrieved.LoadEmailMailboxes(ctx, exec, mods...)
 			},
 		),
 		EmailSubmissions: thenLoadBuilder[Q](
@@ -2137,74 +2140,33 @@ func buildEmailThenLoader[Q orm.Loadable]() emailThenLoader[Q] {
 	}
 }
 
-// LoadMailboxes loads the email's Mailboxes into the .R struct
-func (o *Email) LoadMailboxes(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
+// LoadEmailMailboxes loads the email's EmailMailboxes into the .R struct
+func (o *Email) LoadEmailMailboxes(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
 	if o == nil {
 		return nil
 	}
 
 	// Reset the relationship
-	o.R.Mailboxes = nil
-	o.R.Loaded.Mailboxes = false
+	o.R.EmailMailboxes = nil
+	o.R.Loaded.EmailMailboxes = false
 
-	related, err := o.Mailboxes(mods...).All(ctx, exec)
+	related, err := o.EmailMailboxes(mods...).All(ctx, exec)
 	if err != nil {
 		return err
 	}
 
-	o.R.Mailboxes = related
-	o.R.Loaded.Mailboxes = true
+	o.R.EmailMailboxes = related
+	o.R.Loaded.EmailMailboxes = true
 	return nil
 }
 
-// LoadMailboxes loads the email's Mailboxes into the .R struct
-func (os EmailSlice) LoadMailboxes(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
+// LoadEmailMailboxes loads the email's EmailMailboxes into the .R struct
+func (os EmailSlice) LoadEmailMailboxes(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
 	if len(os) == 0 {
 		return nil
 	}
 
-	q := os.Mailboxes(append(
-		mods,
-		// since we are changing the columns, the defaults must be added if the
-		// original mods did not set any; this runs after the user mods and
-		// before the related_* columns below, so it sees exactly what they set
-		bob.ModFunc[*dialect.SelectQuery](func(q *dialect.SelectQuery) {
-			if len(q.SelectList.Columns) == 0 {
-				sm.Columns(Mailboxes.Columns).Apply(q)
-			}
-		}),
-		sm.Columns(EmailMailboxes.Columns.EmailID.As("related_emails.ID")),
-	)...)
-
-	IDSlice := make([]uuid.UUID, 0, len(os))
-
-	mapper := scan.Mod(q.Scanner, func(ctx context.Context, cols []string) (scan.BeforeFunc, func(any, any) error) {
-		// Resolve each joined key column name to its index once per query. The
-		// previous code scanned by name on every row, which meant a linear column
-		// search per row; the columns are added by this loader so they are always
-		// present, but an unselected column simply stays unresolved and is skipped.
-		IDIdx := -1
-		for i, col := range cols {
-			switch col {
-			case "related_emails.ID":
-				IDIdx = i
-			}
-		}
-
-		return func(row *scan.Row) (any, error) {
-				IDSlice = append(IDSlice, *new(uuid.UUID))
-				if IDIdx >= 0 {
-					row.ScheduleScanByIndex(IDIdx, &IDSlice[len(IDSlice)-1])
-				}
-
-				return nil, nil
-			},
-			func(any, any) error {
-				return nil
-			}
-	})
-
-	mailboxes, err := bob.Allx[bob.SliceTransformer[*Mailbox, MailboxSlice]](ctx, exec, q, mapper)
+	emailMailboxes, err := os.EmailMailboxes(mods...).All(ctx, exec)
 	if err != nil {
 		return err
 	}
@@ -2213,28 +2175,27 @@ func (os EmailSlice) LoadMailboxes(ctx context.Context, exec bob.Executor, mods 
 		if o == nil {
 			continue
 		}
-		o.R.Mailboxes = nil
-		o.R.Loaded.Mailboxes = true
+
+		o.R.EmailMailboxes = nil
+		o.R.Loaded.EmailMailboxes = true
 	}
 
-	// O(N+M) stitch via a map; child key is the carried slice IDSlice[i] (was O(N*M)).
-	emailByKey := make(map[uuid.UUID][]*Email, len(os))
 	for _, o := range os {
 		if o == nil {
 			continue
 		}
 
-		emailByKey[o.ID] = append(emailByKey[o.ID], o)
-	}
+		for _, rel := range emailMailboxes {
 
-	for i, rel := range mailboxes {
-		owners, ok := emailByKey[IDSlice[i]]
-		if !ok {
-			continue
-		}
+			if !(o.ID == rel.EmailID) {
+				continue
+			}
 
-		for _, o := range owners {
-			o.R.Mailboxes = append(o.R.Mailboxes, rel)
+			if !(o.AccountID == rel.AccountID) {
+				continue
+			}
+
+			o.R.EmailMailboxes = append(o.R.EmailMailboxes, rel)
 		}
 	}
 
@@ -2528,7 +2489,7 @@ func (os EmailSlice) LoadThread(ctx context.Context, exec bob.Executor, mods ...
 
 // emailC is where relationship counts are stored.
 type emailC struct {
-	Mailboxes        *int64 `json:"Mailboxes"`
+	EmailMailboxes   *int64 `json:"EmailMailboxes"`
 	EmailSubmissions *int64 `json:"EmailSubmissions"`
 }
 
@@ -2539,8 +2500,8 @@ func (o *Email) PreloadCount(name string, count int64) error {
 	}
 
 	switch name {
-	case "Mailboxes":
-		o.C.Mailboxes = &count
+	case "EmailMailboxes":
+		o.C.EmailMailboxes = &count
 	case "EmailSubmissions":
 		o.C.EmailSubmissions = &count
 	}
@@ -2548,14 +2509,14 @@ func (o *Email) PreloadCount(name string, count int64) error {
 }
 
 type emailCountPreloader struct {
-	Mailboxes        func(...bob.Mod[*dialect.SelectQuery]) psql.Preloader
+	EmailMailboxes   func(...bob.Mod[*dialect.SelectQuery]) psql.Preloader
 	EmailSubmissions func(...bob.Mod[*dialect.SelectQuery]) psql.Preloader
 }
 
 func buildEmailCountPreloader() emailCountPreloader {
 	return emailCountPreloader{
-		Mailboxes: func(mods ...bob.Mod[*dialect.SelectQuery]) psql.Preloader {
-			return countPreloader[*Email]("Mailboxes", func(parent string) bob.Expression {
+		EmailMailboxes: func(mods ...bob.Mod[*dialect.SelectQuery]) psql.Preloader {
+			return countPreloader[*Email]("EmailMailboxes", func(parent string) bob.Expression {
 				// Build a correlated subquery: (SELECT COUNT(*) FROM related WHERE fk = parent.pk)
 				if parent == "" {
 					parent = Emails.Alias()
@@ -2566,9 +2527,7 @@ func buildEmailCountPreloader() emailCountPreloader {
 
 					sm.From(EmailMailboxes.NameAsExpr()),
 					sm.Where(psql.Quote(EmailMailboxes.Alias(), "email_id").EQ(psql.Quote(parent, "id"))),
-					sm.InnerJoin(Mailboxes.NameAsExpr()).On(
-						psql.Quote(Mailboxes.Alias(), "id").EQ(psql.Quote(EmailMailboxes.Alias(), "mailbox_id")),
-					),
+					sm.Where(psql.Quote(EmailMailboxes.Alias(), "account_id").EQ(psql.Quote(parent, "account_id"))),
 				}
 				subqueryMods = append(subqueryMods, mods...)
 				return psql.Group(psql.Select(subqueryMods...).Expression)
@@ -2595,23 +2554,23 @@ func buildEmailCountPreloader() emailCountPreloader {
 }
 
 type emailCountThenLoader[Q orm.Loadable] struct {
-	Mailboxes        func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
+	EmailMailboxes   func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
 	EmailSubmissions func(...bob.Mod[*dialect.SelectQuery]) orm.Loader[Q]
 }
 
 func buildEmailCountThenLoader[Q orm.Loadable]() emailCountThenLoader[Q] {
-	type MailboxesCountInterface interface {
-		LoadCountMailboxes(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
+	type EmailMailboxesCountInterface interface {
+		LoadCountEmailMailboxes(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
 	}
 	type EmailSubmissionsCountInterface interface {
 		LoadCountEmailSubmissions(context.Context, bob.Executor, ...bob.Mod[*dialect.SelectQuery]) error
 	}
 
 	return emailCountThenLoader[Q]{
-		Mailboxes: countThenLoadBuilder[Q](
-			"Mailboxes",
-			func(ctx context.Context, exec bob.Executor, retrieved MailboxesCountInterface, mods ...bob.Mod[*dialect.SelectQuery]) error {
-				return retrieved.LoadCountMailboxes(ctx, exec, mods...)
+		EmailMailboxes: countThenLoadBuilder[Q](
+			"EmailMailboxes",
+			func(ctx context.Context, exec bob.Executor, retrieved EmailMailboxesCountInterface, mods ...bob.Mod[*dialect.SelectQuery]) error {
+				return retrieved.LoadCountEmailMailboxes(ctx, exec, mods...)
 			},
 		),
 		EmailSubmissions: countThenLoadBuilder[Q](
@@ -2623,23 +2582,23 @@ func buildEmailCountThenLoader[Q orm.Loadable]() emailCountThenLoader[Q] {
 	}
 }
 
-// LoadCountMailboxes loads the count of Mailboxes into the C struct
-func (o *Email) LoadCountMailboxes(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
+// LoadCountEmailMailboxes loads the count of EmailMailboxes into the C struct
+func (o *Email) LoadCountEmailMailboxes(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
 	if o == nil {
 		return nil
 	}
 
-	count, err := o.Mailboxes(mods...).Count(ctx, exec)
+	count, err := o.EmailMailboxes(mods...).Count(ctx, exec)
 	if err != nil {
 		return err
 	}
 
-	o.C.Mailboxes = &count
+	o.C.EmailMailboxes = &count
 	return nil
 }
 
-// LoadCountMailboxes loads the count of Mailboxes for a slice in a single batch query
-func (os EmailSlice) LoadCountMailboxes(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
+// LoadCountEmailMailboxes loads the count of EmailMailboxes for a slice in a single batch query
+func (os EmailSlice) LoadCountEmailMailboxes(ctx context.Context, exec bob.Executor, mods ...bob.Mod[*dialect.SelectQuery]) error {
 	if len(os) == 0 {
 		return nil
 	}
@@ -2647,37 +2606,52 @@ func (os EmailSlice) LoadCountMailboxes(ctx context.Context, exec bob.Executor, 
 	// Build the IN arg expression from parent PKs
 
 	pkID := make(pgtypes.Array[uuid.UUID], 0, len(os))
+	pkAccountID := make(pgtypes.Array[uuid.UUID], 0, len(os))
 	for _, o := range os {
 		if o == nil {
 			continue
 		}
 		pkID = append(pkID, o.ID)
+		pkAccountID = append(pkAccountID, o.AccountID)
 	}
-	PKArgExpr := psql.Any(psql.Cast(psql.Arg(pkID), "uuid[]"))
 
 	// countResult holds one scanned row from the batch count query.
 	// FK columns are aliased to the parent PK column names for direct map lookup.
 	type countResult struct {
-		ID    uuid.UUID
-		Count int64
+		ID uuid.UUID
+
+		AccountID uuid.UUID
+		Count     int64
 	}
 
 	batchMods := []bob.Mod[*dialect.SelectQuery]{
 		// SELECT fk AS parent_pk, count(*)
 		sm.Columns(
 			EmailMailboxes.Columns.EmailID.As("id"),
+			EmailMailboxes.Columns.AccountID.As("account_id"),
 			psql.Raw("count(*) as count"),
 		),
-		// Multi-hop: FROM first join table, JOIN through to final related table
+		// Single-hop: FROM related table directly
 		sm.From(EmailMailboxes.NameAsExpr()),
-		sm.InnerJoin(Mailboxes.NameAsExpr()).On(
-			Mailboxes.Columns.ID.EQ(EmailMailboxes.Columns.MailboxID),
-		),
 
 		// WHERE fk IN (parent PKs) — psql single-column FK uses `= ANY(array)` (see PKArgExpr above)
-		sm.Where(EmailMailboxes.Columns.EmailID.EQ(PKArgExpr)),
+		sm.InnerJoin(psql.Select(
+			sm.Distinct(),
+			sm.Columns(
+				psql.Quote("bob_rel_keys_src", "EmailID"),
+				psql.Quote("bob_rel_keys_src", "AccountID"),
+			),
+			sm.From(psql.F("unnest",
+				psql.Cast(psql.Arg(pkID), "uuid[]"),
+				psql.Cast(psql.Arg(pkAccountID), "uuid[]"),
+			)).As("bob_rel_keys_src", "EmailID", "AccountID"),
+		)).As("bob_rel_keys").On(
+			EmailMailboxes.Columns.EmailID.EQ(psql.Quote("bob_rel_keys", "EmailID")),
+			EmailMailboxes.Columns.AccountID.EQ(psql.Quote("bob_rel_keys", "AccountID")),
+		),
 		// GROUP BY fk columns
 		sm.GroupBy(EmailMailboxes.Columns.EmailID),
+		sm.GroupBy(EmailMailboxes.Columns.AccountID),
 	}
 	batchMods = append(batchMods, mods...)
 
@@ -2689,17 +2663,30 @@ func (os EmailSlice) LoadCountMailboxes(ctx context.Context, exec bob.Executor, 
 		return err
 	}
 
-	// Single-column FK: direct map lookup
-	countMap := make(map[uuid.UUID]int64, len(results))
+	// Composite FK: use a key struct
+	type countKey struct {
+		ID uuid.UUID
+
+		AccountID uuid.UUID
+	}
+	countMap := make(map[countKey]int64, len(results))
 	for _, r := range results {
-		countMap[r.ID] = r.Count
+		countMap[countKey{
+			ID: r.ID,
+
+			AccountID: r.AccountID,
+		}] = r.Count
 	}
 	for _, o := range os {
 		if o == nil {
 			continue
 		}
-		count := countMap[o.ID]
-		o.C.Mailboxes = &count
+		count := countMap[countKey{
+			ID: o.ID,
+
+			AccountID: o.AccountID,
+		}]
+		o.C.EmailMailboxes = &count
 	}
 
 	return nil
@@ -2786,7 +2773,7 @@ func (os EmailSlice) LoadCountEmailSubmissions(ctx context.Context, exec bob.Exe
 
 type emailJoins[Q joinable] struct {
 	typ                string
-	Mailboxes          modAs[Q, mailboxColumns]
+	EmailMailboxes     modAs[Q, emailMailboxColumns]
 	EmailSubmissions   modAs[Q, emailSubmissionColumns]
 	Account            modAs[Q, accountColumns]
 	RawBlobAccountBlob modAs[Q, accountBlobColumns]
@@ -2800,22 +2787,14 @@ func (j emailJoins[Q]) aliasedAs(alias string) emailJoins[Q] {
 func buildEmailJoins[Q joinable](cols emailColumns, typ string) emailJoins[Q] {
 	return emailJoins[Q]{
 		typ: typ,
-		Mailboxes: modAs[Q, mailboxColumns]{
-			c: Mailboxes.Columns,
-			f: func(q Q, to mailboxColumns) bob.Mod[Q] {
-				uniqueSuffix := strconv.FormatUint(q.NextUniqueInt(), 10)
-				mods := make(mods.QueryMods[Q], 0, 2)
+		EmailMailboxes: modAs[Q, emailMailboxColumns]{
+			c: EmailMailboxes.Columns,
+			f: func(q Q, to emailMailboxColumns) bob.Mod[Q] {
+				mods := make(mods.QueryMods[Q], 0, 1)
 
 				{
-					to := EmailMailboxes.Columns.AliasedAs(EmailMailboxes.Columns.Alias() + uniqueSuffix)
 					mods = append(mods, dialect.Join[Q](typ, EmailMailboxes.NameExpr().As(to.Alias())).On(
-						to.EmailID.EQ(cols.ID),
-					))
-				}
-				{
-					cols := EmailMailboxes.Columns.AliasedAs(EmailMailboxes.Columns.Alias() + uniqueSuffix)
-					mods = append(mods, dialect.Join[Q](typ, Mailboxes.NameExpr().As(to.Alias())).On(
-						to.ID.EQ(cols.MailboxID),
+						to.EmailID.EQ(cols.ID), to.AccountID.EQ(cols.AccountID),
 					))
 				}
 

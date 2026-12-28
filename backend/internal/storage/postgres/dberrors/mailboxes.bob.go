@@ -11,6 +11,13 @@ var MailboxErrors = &mailboxErrors{
 		s:       "mailboxes_pkey",
 	},
 
+	ErrUniqueMailboxesIdAccountUnique: &UniqueConstraintError{
+		schema:  "",
+		table:   "mailboxes",
+		columns: []string{"id", "account_id"},
+		s:       "mailboxes_id_account_unique",
+	},
+
 	ErrCheckMailboxesRoleCheck: &CheckConstraintError{
 		schema:  "",
 		table:   "mailboxes",
@@ -21,6 +28,8 @@ var MailboxErrors = &mailboxErrors{
 
 type mailboxErrors struct {
 	ErrUniqueMailboxesPkey *UniqueConstraintError
+
+	ErrUniqueMailboxesIdAccountUnique *UniqueConstraintError
 
 	ErrCheckMailboxesRoleCheck *CheckConstraintError
 }

@@ -33,6 +33,15 @@ var EmailMailboxes = Table[
 			Generated: false,
 			AutoIncr:  false,
 		},
+		AccountID: column{
+			Name:      "account_id",
+			DBType:    "uuid",
+			Default:   "",
+			Comment:   "",
+			Nullable:  false,
+			Generated: false,
+			AutoIncr:  false,
+		},
 	},
 	Indexes: emailMailboxIndexes{
 		EmailMailboxesPkey: index{
@@ -81,23 +90,23 @@ var EmailMailboxes = Table[
 		Comment: "",
 	},
 	ForeignKeys: emailMailboxForeignKeys{
-		EmailMailboxesEmailMailboxesEmailIDFkey: foreignKey{
+		EmailMailboxesEmailMailboxesEmailAccountFK: foreignKey{
 			constraint: constraint{
-				Name:    "email_mailboxes.email_mailboxes_email_id_fkey",
-				Columns: []string{"email_id"},
+				Name:    "email_mailboxes.email_mailboxes_email_account_fk",
+				Columns: []string{"email_id", "account_id"},
 				Comment: "",
 			},
 			ForeignTable:   "emails",
-			ForeignColumns: []string{"id"},
+			ForeignColumns: []string{"id", "account_id"},
 		},
-		EmailMailboxesEmailMailboxesMailboxIDFkey: foreignKey{
+		EmailMailboxesEmailMailboxesMailboxAccountFK: foreignKey{
 			constraint: constraint{
-				Name:    "email_mailboxes.email_mailboxes_mailbox_id_fkey",
-				Columns: []string{"mailbox_id"},
+				Name:    "email_mailboxes.email_mailboxes_mailbox_account_fk",
+				Columns: []string{"mailbox_id", "account_id"},
 				Comment: "",
 			},
 			ForeignTable:   "mailboxes",
-			ForeignColumns: []string{"id"},
+			ForeignColumns: []string{"id", "account_id"},
 		},
 	},
 
@@ -107,11 +116,12 @@ var EmailMailboxes = Table[
 type emailMailboxColumns struct {
 	EmailID   column
 	MailboxID column
+	AccountID column
 }
 
 func (c emailMailboxColumns) AsSlice() []column {
 	return []column{
-		c.EmailID, c.MailboxID,
+		c.EmailID, c.MailboxID, c.AccountID,
 	}
 }
 
@@ -127,13 +137,13 @@ func (i emailMailboxIndexes) AsSlice() []index {
 }
 
 type emailMailboxForeignKeys struct {
-	EmailMailboxesEmailMailboxesEmailIDFkey   foreignKey
-	EmailMailboxesEmailMailboxesMailboxIDFkey foreignKey
+	EmailMailboxesEmailMailboxesEmailAccountFK   foreignKey
+	EmailMailboxesEmailMailboxesMailboxAccountFK foreignKey
 }
 
 func (f emailMailboxForeignKeys) AsSlice() []foreignKey {
 	return []foreignKey{
-		f.EmailMailboxesEmailMailboxesEmailIDFkey, f.EmailMailboxesEmailMailboxesMailboxIDFkey,
+		f.EmailMailboxesEmailMailboxesEmailAccountFK, f.EmailMailboxesEmailMailboxesMailboxAccountFK,
 	}
 }
 

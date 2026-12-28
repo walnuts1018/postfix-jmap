@@ -54,15 +54,15 @@ type MailboxTemplate struct {
 }
 
 type mailboxR struct {
-	Emails         []*mailboxREmailsR
+	EmailMailboxes []*mailboxREmailMailboxesR
 	Account        *mailboxRAccountR
 	Parent         *mailboxRParentR
 	ReverseParents []*mailboxRReverseParentsR
 }
 
-type mailboxREmailsR struct {
+type mailboxREmailMailboxesR struct {
 	number int
-	o      *EmailTemplate
+	o      *EmailMailboxTemplate
 }
 type mailboxRAccountR struct {
 	// A bridge insert can bind this parent directly instead of building it.
@@ -87,14 +87,18 @@ func (o *MailboxTemplate) Apply(ctx context.Context, mods ...MailboxMod) {
 // setModelRels creates and sets the relationships on *models.Mailbox
 // according to the relationships in the template. Nothing is inserted into the db
 func (t MailboxTemplate) setModelRels(o *models.Mailbox) {
-	if t.r.Emails != nil {
-		rel := models.EmailSlice{}
-		for _, r := range t.r.Emails {
+	if t.r.EmailMailboxes != nil {
+		rel := models.EmailMailboxSlice{}
+		for _, r := range t.r.EmailMailboxes {
 			related := r.o.BuildMany(r.number)
+			for _, rel := range related {
+				rel.MailboxID = o.ID        // h2
+				rel.AccountID = o.AccountID // h2
+			}
 			rel = append(rel, related...)
 		}
-		o.R.Emails = rel
-		o.R.Loaded.Emails = true
+		o.R.EmailMailboxes = rel
+		o.R.Loaded.EmailMailboxes = true
 	}
 
 	if t.r.Account != nil {
@@ -259,19 +263,19 @@ func ensureCreatableMailbox(m *models.MailboxSetter) {
 func (o *MailboxTemplate) insertOptRels(ctx context.Context, exec bob.Executor, m *models.Mailbox) error {
 	var err error
 
-	isEmailsDone, _ := mailboxRelEmailsCtx.Value(ctx)
-	if !isEmailsDone && o.r.Emails != nil {
-		ctx = mailboxRelEmailsCtx.WithValue(ctx, true)
-		for _, r := range o.r.Emails {
+	isEmailMailboxesDone, _ := mailboxRelEmailMailboxesCtx.Value(ctx)
+	if !isEmailMailboxesDone && o.r.EmailMailboxes != nil {
+		ctx = mailboxRelEmailMailboxesCtx.WithValue(ctx, true)
+		for _, r := range o.r.EmailMailboxes {
 			if r.o.alreadyPersisted {
-				m.R.Emails = append(m.R.Emails, r.o.Build())
+				m.R.EmailMailboxes = append(m.R.EmailMailboxes, r.o.Build())
 			} else {
 				rel0, err := r.o.CreateMany(ctx, exec, r.number)
 				if err != nil {
 					return err
 				}
 
-				err = m.AttachEmails(ctx, exec, rel0...)
+				err = m.AttachEmailMailboxes(ctx, exec, rel0...)
 				if err != nil {
 					return err
 				}
@@ -371,7 +375,7 @@ func (o *MailboxTemplate) Create(ctx context.Context, exec bob.Executor) (*model
 	for k, v := range mInCreation {
 		newMInCreation[k] = v
 	}
-	newMInCreation["mailboxes:email_mailboxes:email_mailboxes.email_mailboxes_mailbox_id_fkey"] = m
+	newMInCreation["mailboxes:email_mailboxes:email_mailboxes.email_mailboxes_mailbox_account_fk"] = m
 	newMInCreation["mailboxes:mailboxes:mailboxes.mailboxes_parent_id_fkey"] = m
 
 	ctx = modelsInCreationCtx.WithValue(ctx, newMInCreation)
@@ -896,51 +900,51 @@ func (m mailboxMods) WithoutParent() MailboxMod {
 	})
 }
 
-func (m mailboxMods) WithEmails(number int, related *EmailTemplate) MailboxMod {
+func (m mailboxMods) WithEmailMailboxes(number int, related *EmailMailboxTemplate) MailboxMod {
 	return MailboxModFunc(func(ctx context.Context, o *MailboxTemplate) {
-		o.r.Emails = []*mailboxREmailsR{{
+		o.r.EmailMailboxes = []*mailboxREmailMailboxesR{{
 			number: number,
 			o:      related,
 		}}
 	})
 }
 
-func (m mailboxMods) WithNewEmails(number int, mods ...EmailMod) MailboxMod {
+func (m mailboxMods) WithNewEmailMailboxes(number int, mods ...EmailMailboxMod) MailboxMod {
 	return MailboxModFunc(func(ctx context.Context, o *MailboxTemplate) {
-		related := o.f.NewEmailWithContext(ctx, mods...)
-		m.WithEmails(number, related).Apply(ctx, o)
+		related := o.f.NewEmailMailboxWithContext(ctx, mods...)
+		m.WithEmailMailboxes(number, related).Apply(ctx, o)
 	})
 }
 
-func (m mailboxMods) AddEmails(number int, related *EmailTemplate) MailboxMod {
+func (m mailboxMods) AddEmailMailboxes(number int, related *EmailMailboxTemplate) MailboxMod {
 	return MailboxModFunc(func(ctx context.Context, o *MailboxTemplate) {
-		o.r.Emails = append(o.r.Emails, &mailboxREmailsR{
+		o.r.EmailMailboxes = append(o.r.EmailMailboxes, &mailboxREmailMailboxesR{
 			number: number,
 			o:      related,
 		})
 	})
 }
 
-func (m mailboxMods) AddNewEmails(number int, mods ...EmailMod) MailboxMod {
+func (m mailboxMods) AddNewEmailMailboxes(number int, mods ...EmailMailboxMod) MailboxMod {
 	return MailboxModFunc(func(ctx context.Context, o *MailboxTemplate) {
-		related := o.f.NewEmailWithContext(ctx, mods...)
-		m.AddEmails(number, related).Apply(ctx, o)
+		related := o.f.NewEmailMailboxWithContext(ctx, mods...)
+		m.AddEmailMailboxes(number, related).Apply(ctx, o)
 	})
 }
 
-func (m mailboxMods) AddExistingEmails(existingModels ...*models.Email) MailboxMod {
+func (m mailboxMods) AddExistingEmailMailboxes(existingModels ...*models.EmailMailbox) MailboxMod {
 	return MailboxModFunc(func(ctx context.Context, o *MailboxTemplate) {
 		for _, em := range existingModels {
-			o.r.Emails = append(o.r.Emails, &mailboxREmailsR{
-				o: o.f.fromExistingEmail(ctx, em),
+			o.r.EmailMailboxes = append(o.r.EmailMailboxes, &mailboxREmailMailboxesR{
+				o: o.f.fromExistingEmailMailbox(ctx, em),
 			})
 		}
 	})
 }
 
-func (m mailboxMods) WithoutEmails() MailboxMod {
+func (m mailboxMods) WithoutEmailMailboxes() MailboxMod {
 	return MailboxModFunc(func(ctx context.Context, o *MailboxTemplate) {
-		o.r.Emails = nil
+		o.r.EmailMailboxes = nil
 	})
 }
 

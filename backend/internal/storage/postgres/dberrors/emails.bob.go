@@ -10,8 +10,17 @@ var EmailErrors = &emailErrors{
 		columns: []string{"id"},
 		s:       "emails_pkey",
 	},
+
+	ErrUniqueEmailsIdAccountUnique: &UniqueConstraintError{
+		schema:  "",
+		table:   "emails",
+		columns: []string{"id", "account_id"},
+		s:       "emails_id_account_unique",
+	},
 }
 
 type emailErrors struct {
 	ErrUniqueEmailsPkey *UniqueConstraintError
+
+	ErrUniqueEmailsIdAccountUnique *UniqueConstraintError
 }

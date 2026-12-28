@@ -26,6 +26,7 @@ import (
 type EmailMailbox struct {
 	EmailID   uuid.UUID `db:"email_id,pk" json:"email_id"`
 	MailboxID uuid.UUID `db:"mailbox_id,pk" json:"mailbox_id"`
+	AccountID uuid.UUID `db:"account_id" json:"account_id"`
 
 	R emailMailboxR `db:"-" json:"-"`
 }
@@ -42,8 +43,8 @@ type EmailMailboxesQuery = *psql.ViewQuery[*EmailMailbox, EmailMailboxSlice]
 
 // emailMailboxR is where relationships are stored.
 type emailMailboxR struct {
-	Email   *Email   `json:"Email"`   // email_mailboxes.email_mailboxes_email_id_fkey
-	Mailbox *Mailbox `json:"Mailbox"` // email_mailboxes.email_mailboxes_mailbox_id_fkey
+	Email   *Email   `json:"Email"`   // email_mailboxes.email_mailboxes_email_account_fk
+	Mailbox *Mailbox `json:"Mailbox"` // email_mailboxes.email_mailboxes_mailbox_account_fk
 	// Loaded reports whether each relationship has been loaded.
 	// A relationship's bool is set by Load*, Preload, ThenLoad, factory builds,
 	// and to-one Attach/Insert operations. To-many Attach/Insert operations leave it unchanged.
@@ -52,13 +53,13 @@ type emailMailboxR struct {
 
 // emailMailboxRLoaded tracks which relationships on EmailMailbox have been loaded.
 type emailMailboxRLoaded struct {
-	Email   bool `json:"Email"`   // email_mailboxes.email_mailboxes_email_id_fkey
-	Mailbox bool `json:"Mailbox"` // email_mailboxes.email_mailboxes_mailbox_id_fkey
+	Email   bool `json:"Email"`   // email_mailboxes.email_mailboxes_email_account_fk
+	Mailbox bool `json:"Mailbox"` // email_mailboxes.email_mailboxes_mailbox_account_fk
 }
 
 func buildEmailMailboxColumns(tableName string) emailMailboxColumns {
 	columnsExpr := expr.NewColumnsExpr(
-		"email_id", "mailbox_id",
+		"email_id", "mailbox_id", "account_id",
 	)
 
 	if tableName != "" {
@@ -70,6 +71,7 @@ func buildEmailMailboxColumns(tableName string) emailMailboxColumns {
 		tableAlias:  tableName,
 		EmailID:     buildEmailMailboxColumn(tableName, "email_id"),
 		MailboxID:   buildEmailMailboxColumn(tableName, "mailbox_id"),
+		AccountID:   buildEmailMailboxColumn(tableName, "account_id"),
 	}
 }
 
@@ -78,6 +80,7 @@ type emailMailboxColumns struct {
 	tableAlias string
 	EmailID    emailMailboxColumn
 	MailboxID  emailMailboxColumn
+	AccountID  emailMailboxColumn
 }
 
 // Alias returns the current table alias for the columns set.
@@ -125,15 +128,19 @@ func (c emailMailboxColumn) ShouldOmitParens() bool {
 type EmailMailboxSetter struct {
 	EmailID   omit.Val[uuid.UUID] `db:"email_id,pk" json:"email_id"`
 	MailboxID omit.Val[uuid.UUID] `db:"mailbox_id,pk" json:"mailbox_id"`
+	AccountID omit.Val[uuid.UUID] `db:"account_id" json:"account_id"`
 }
 
 func (s EmailMailboxSetter) SetColumns() []string {
-	vals := make([]string, 0, 2)
+	vals := make([]string, 0, 3)
 	if s.EmailID.IsValue() {
 		vals = append(vals, "email_id")
 	}
 	if s.MailboxID.IsValue() {
 		vals = append(vals, "mailbox_id")
+	}
+	if s.AccountID.IsValue() {
+		vals = append(vals, "account_id")
 	}
 	return vals
 }
@@ -144,6 +151,9 @@ func (s EmailMailboxSetter) Overwrite(t *EmailMailbox) {
 	}
 	if s.MailboxID.IsValue() {
 		t.MailboxID = s.MailboxID.MustGet()
+	}
+	if s.AccountID.IsValue() {
+		t.AccountID = s.AccountID.MustGet()
 	}
 }
 
@@ -163,6 +173,11 @@ func (s *EmailMailboxSetter) Apply(q *dialect.InsertQuery) {
 				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
 			}
 			return psql.Arg(s.MailboxID.MustGet()).WriteSQL(ctx, w, d, start)
+		}), bob.ExpressionFunc(func(ctx context.Context, w io.StringWriter, d bob.Dialect, start int) ([]any, error) {
+			if s.AccountID.IsUnset() {
+				return psql.Raw("DEFAULT").WriteSQL(ctx, w, d, start)
+			}
+			return psql.Arg(s.AccountID.MustGet()).WriteSQL(ctx, w, d, start)
 		}))
 }
 
@@ -171,7 +186,7 @@ func (s EmailMailboxSetter) UpdateMod() bob.Mod[*dialect.UpdateQuery] {
 }
 
 func (s EmailMailboxSetter) Expressions(prefix ...string) []bob.Expression {
-	exprs := make([]bob.Expression, 0, 2)
+	exprs := make([]bob.Expression, 0, 3)
 
 	if s.EmailID.IsValue() {
 		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
@@ -187,6 +202,13 @@ func (s EmailMailboxSetter) Expressions(prefix ...string) []bob.Expression {
 		}})
 	}
 
+	if s.AccountID.IsValue() {
+		exprs = append(exprs, expr.Join{Sep: " = ", Exprs: []bob.Expression{
+			psql.Quote(append(prefix, "account_id")...),
+			psql.Arg(s.AccountID),
+		}})
+	}
+
 	return exprs
 }
 
@@ -197,13 +219,15 @@ func emailMailboxScanMapper(ctx context.Context, cols []string) (scan.BeforeFunc
 		idx int
 		dst func(o *EmailMailbox) any
 	}
-	targets := make([]target, 0, 2)
+	targets := make([]target, 0, 3)
 	for i, col := range cols {
 		switch col {
 		case "email_id":
 			targets = append(targets, target{i, func(o *EmailMailbox) any { return &o.EmailID }})
 		case "mailbox_id":
 			targets = append(targets, target{i, func(o *EmailMailbox) any { return &o.MailboxID }})
+		case "account_id":
+			targets = append(targets, target{i, func(o *EmailMailbox) any { return &o.AccountID }})
 		}
 	}
 
@@ -295,6 +319,8 @@ func (o *EmailMailbox) Update(ctx context.Context, exec bob.Executor, s *EmailMa
 
 	o.MailboxID = v.MailboxID
 
+	o.AccountID = v.AccountID
+
 	return nil
 }
 
@@ -318,6 +344,8 @@ func (o *EmailMailbox) Reload(ctx context.Context, exec bob.Executor) error {
 	o.EmailID = o2.EmailID
 
 	o.MailboxID = o2.MailboxID
+
+	o.AccountID = o2.AccountID
 
 	return nil
 }
@@ -375,6 +403,8 @@ func (o EmailMailboxSlice) copyMatchingRows(from ...*EmailMailbox) {
 			old.EmailID = new.EmailID
 
 			old.MailboxID = new.MailboxID
+
+			old.AccountID = new.AccountID
 			break
 		}
 	}
@@ -502,66 +532,65 @@ func (o EmailMailboxSlice) ReloadAll(ctx context.Context, exec bob.Executor) err
 // Email starts a query for related objects on emails
 func (o *EmailMailbox) Email(mods ...bob.Mod[*dialect.SelectQuery]) EmailsQuery {
 	return Emails.Query(append(mods,
-		sm.Where(Emails.Columns.ID.EQ(psql.Arg(o.EmailID))),
+		sm.Where(Emails.Columns.ID.EQ(psql.Arg(o.EmailID))), sm.Where(Emails.Columns.AccountID.EQ(psql.Arg(o.AccountID))),
 	)...)
 }
 
 func (os EmailMailboxSlice) Email(mods ...bob.Mod[*dialect.SelectQuery]) EmailsQuery {
 	pkEmailID := make(pgtypes.Array[uuid.UUID], 0, len(os))
 
-	// the array is only a filter (semi-join), so duplicate keys can be
-	// dropped before they are sent over the wire
-	seenEmailID := make(map[uuid.UUID]struct{}, len(os))
+	pkAccountID := make(pgtypes.Array[uuid.UUID], 0, len(os))
+
 	for _, o := range os {
 		if o == nil {
 			continue
 		}
-		if _, ok := seenEmailID[o.EmailID]; ok {
-			continue
-		}
-		seenEmailID[o.EmailID] = struct{}{}
 		pkEmailID = append(pkEmailID, o.EmailID)
+		pkAccountID = append(pkAccountID, o.AccountID)
 	}
-	PKArgExpr := psql.Any(psql.Cast(psql.Arg(pkEmailID), "uuid[]"))
 
 	return Emails.Query(append(mods,
-		sm.Where(Emails.Columns.ID.EQ(PKArgExpr)),
+		sm.InnerJoin(psql.Select(
+			sm.Distinct(),
+			sm.Columns(psql.Quote("bob_rel_keys_src", "ID"), psql.Quote("bob_rel_keys_src", "AccountID")),
+			sm.From(psql.F("unnest", psql.Cast(psql.Arg(pkEmailID), "uuid[]"), psql.Cast(psql.Arg(pkAccountID), "uuid[]"))).As("bob_rel_keys_src", "ID", "AccountID"),
+		)).As("bob_rel_keys").On(Emails.Columns.ID.EQ(psql.Quote("bob_rel_keys", "ID")), Emails.Columns.AccountID.EQ(psql.Quote("bob_rel_keys", "AccountID"))),
 	)...)
 }
 
 // Mailbox starts a query for related objects on mailboxes
 func (o *EmailMailbox) Mailbox(mods ...bob.Mod[*dialect.SelectQuery]) MailboxesQuery {
 	return Mailboxes.Query(append(mods,
-		sm.Where(Mailboxes.Columns.ID.EQ(psql.Arg(o.MailboxID))),
+		sm.Where(Mailboxes.Columns.ID.EQ(psql.Arg(o.MailboxID))), sm.Where(Mailboxes.Columns.AccountID.EQ(psql.Arg(o.AccountID))),
 	)...)
 }
 
 func (os EmailMailboxSlice) Mailbox(mods ...bob.Mod[*dialect.SelectQuery]) MailboxesQuery {
 	pkMailboxID := make(pgtypes.Array[uuid.UUID], 0, len(os))
 
-	// the array is only a filter (semi-join), so duplicate keys can be
-	// dropped before they are sent over the wire
-	seenMailboxID := make(map[uuid.UUID]struct{}, len(os))
+	pkAccountID := make(pgtypes.Array[uuid.UUID], 0, len(os))
+
 	for _, o := range os {
 		if o == nil {
 			continue
 		}
-		if _, ok := seenMailboxID[o.MailboxID]; ok {
-			continue
-		}
-		seenMailboxID[o.MailboxID] = struct{}{}
 		pkMailboxID = append(pkMailboxID, o.MailboxID)
+		pkAccountID = append(pkAccountID, o.AccountID)
 	}
-	PKArgExpr := psql.Any(psql.Cast(psql.Arg(pkMailboxID), "uuid[]"))
 
 	return Mailboxes.Query(append(mods,
-		sm.Where(Mailboxes.Columns.ID.EQ(PKArgExpr)),
+		sm.InnerJoin(psql.Select(
+			sm.Distinct(),
+			sm.Columns(psql.Quote("bob_rel_keys_src", "ID"), psql.Quote("bob_rel_keys_src", "AccountID")),
+			sm.From(psql.F("unnest", psql.Cast(psql.Arg(pkMailboxID), "uuid[]"), psql.Cast(psql.Arg(pkAccountID), "uuid[]"))).As("bob_rel_keys_src", "ID", "AccountID"),
+		)).As("bob_rel_keys").On(Mailboxes.Columns.ID.EQ(psql.Quote("bob_rel_keys", "ID")), Mailboxes.Columns.AccountID.EQ(psql.Quote("bob_rel_keys", "AccountID"))),
 	)...)
 }
 
 func attachEmailMailboxEmail0(ctx context.Context, exec bob.Executor, count int, emailMailbox0 *EmailMailbox, email1 *Email) (*EmailMailbox, error) {
 	setter := &EmailMailboxSetter{
-		EmailID: omit.From(email1.ID),
+		EmailID:   omit.From(email1.ID),
+		AccountID: omit.From(email1.AccountID),
 	}
 
 	err := emailMailbox0.Update(ctx, exec, setter)
@@ -608,6 +637,7 @@ func (emailMailbox0 *EmailMailbox) AttachEmail(ctx context.Context, exec bob.Exe
 func attachEmailMailboxMailbox0(ctx context.Context, exec bob.Executor, count int, emailMailbox0 *EmailMailbox, mailbox1 *Mailbox) (*EmailMailbox, error) {
 	setter := &EmailMailboxSetter{
 		MailboxID: omit.From(mailbox1.ID),
+		AccountID: omit.From(mailbox1.AccountID),
 	}
 
 	err := emailMailbox0.Update(ctx, exec, setter)
@@ -655,6 +685,7 @@ type emailMailboxWhere[Q psql.Filterable] struct {
 	cols      emailMailboxColumns
 	EmailID   psql.WhereMod[Q, uuid.UUID]
 	MailboxID psql.WhereMod[Q, uuid.UUID]
+	AccountID psql.WhereMod[Q, uuid.UUID]
 	R         emailMailboxWhereR[Q]
 }
 
@@ -667,6 +698,7 @@ func buildEmailMailboxWhere[Q psql.Filterable](cols emailMailboxColumns) emailMa
 		cols:      cols,
 		EmailID:   psql.Where[Q, uuid.UUID](cols.EmailID.Expression),
 		MailboxID: psql.Where[Q, uuid.UUID](cols.MailboxID.Expression),
+		AccountID: psql.Where[Q, uuid.UUID](cols.AccountID.Expression),
 		R:         emailMailboxWhereR[Q]{cols: cols},
 	}
 }
@@ -687,6 +719,7 @@ func (w emailMailboxWhereR[Q]) HasEmail(filters ...bob.Mod[*dialect.SelectQuery]
 		sm.Columns(psql.Raw("1")),
 		sm.From(Emails.NameExpr()),
 		sm.Where(Emails.Columns.ID.EQ(w.cols.EmailID)),
+		sm.Where(Emails.Columns.AccountID.EQ(w.cols.AccountID)),
 	)
 	q.Apply(filters...)
 	return mods.Where[Q]{E: psql.Exists(q)}
@@ -701,6 +734,7 @@ func (w emailMailboxWhereR[Q]) HasMailbox(filters ...bob.Mod[*dialect.SelectQuer
 		sm.Columns(psql.Raw("1")),
 		sm.From(Mailboxes.NameExpr()),
 		sm.Where(Mailboxes.Columns.ID.EQ(w.cols.MailboxID)),
+		sm.Where(Mailboxes.Columns.AccountID.EQ(w.cols.AccountID)),
 	)
 	q.Apply(filters...)
 	return mods.Where[Q]{E: psql.Exists(q)}
@@ -751,8 +785,8 @@ func buildEmailMailboxPreloader() emailMailboxPreloader {
 					{
 						From:        EmailMailboxes,
 						To:          Emails,
-						FromColumns: []string{"email_id"},
-						ToColumns:   []string{"id"},
+						FromColumns: []string{"email_id", "account_id"},
+						ToColumns:   []string{"id", "account_id"},
 					},
 				},
 			}, Emails.Columns.Names(), emailScanMapperNullable, opts...)
@@ -764,8 +798,8 @@ func buildEmailMailboxPreloader() emailMailboxPreloader {
 					{
 						From:        EmailMailboxes,
 						To:          Mailboxes,
-						FromColumns: []string{"mailbox_id"},
-						ToColumns:   []string{"id"},
+						FromColumns: []string{"mailbox_id", "account_id"},
+						ToColumns:   []string{"id", "account_id"},
 					},
 				},
 			}, Mailboxes.Columns.Names(), mailboxScanMapperNullable, opts...)
@@ -842,32 +876,23 @@ func (os EmailMailboxSlice) LoadEmail(ctx context.Context, exec bob.Executor, mo
 		o.R.Loaded.Email = true
 	}
 
-	// O(N+M) stitch via a map keyed by the join column (key -> []parent; was O(N*M)).
-	emailMailboxByKey := make(map[uuid.UUID][]*EmailMailbox, len(os))
 	for _, o := range os {
 		if o == nil {
 			continue
 		}
 
-		emailMailboxByKey[o.EmailID] = append(emailMailboxByKey[o.EmailID], o)
-	}
+		for _, rel := range emails {
 
-	for _, rel := range emails {
+			if !(o.EmailID == rel.ID) {
+				continue
+			}
 
-		owners, ok := emailMailboxByKey[rel.ID]
-		if !ok {
-			continue
-		}
-
-		for _, o := range owners {
-
-			// to-one: keep only the first matching child (matches the previous break)
-			if o.R.Email != nil {
+			if !(o.AccountID == rel.AccountID) {
 				continue
 			}
 
 			o.R.Email = rel
-
+			break
 		}
 	}
 
@@ -914,32 +939,23 @@ func (os EmailMailboxSlice) LoadMailbox(ctx context.Context, exec bob.Executor, 
 		o.R.Loaded.Mailbox = true
 	}
 
-	// O(N+M) stitch via a map keyed by the join column (key -> []parent; was O(N*M)).
-	emailMailboxByKey := make(map[uuid.UUID][]*EmailMailbox, len(os))
 	for _, o := range os {
 		if o == nil {
 			continue
 		}
 
-		emailMailboxByKey[o.MailboxID] = append(emailMailboxByKey[o.MailboxID], o)
-	}
+		for _, rel := range mailboxes {
 
-	for _, rel := range mailboxes {
+			if !(o.MailboxID == rel.ID) {
+				continue
+			}
 
-		owners, ok := emailMailboxByKey[rel.ID]
-		if !ok {
-			continue
-		}
-
-		for _, o := range owners {
-
-			// to-one: keep only the first matching child (matches the previous break)
-			if o.R.Mailbox != nil {
+			if !(o.AccountID == rel.AccountID) {
 				continue
 			}
 
 			o.R.Mailbox = rel
-
+			break
 		}
 	}
 
@@ -966,7 +982,7 @@ func buildEmailMailboxJoins[Q joinable](cols emailMailboxColumns, typ string) em
 
 				{
 					mods = append(mods, dialect.Join[Q](typ, Emails.NameExpr().As(to.Alias())).On(
-						to.ID.EQ(cols.EmailID),
+						to.ID.EQ(cols.EmailID), to.AccountID.EQ(cols.AccountID),
 					))
 				}
 
@@ -980,7 +996,7 @@ func buildEmailMailboxJoins[Q joinable](cols emailMailboxColumns, typ string) em
 
 				{
 					mods = append(mods, dialect.Join[Q](typ, Mailboxes.NameExpr().As(to.Alias())).On(
-						to.ID.EQ(cols.MailboxID),
+						to.ID.EQ(cols.MailboxID), to.AccountID.EQ(cols.AccountID),
 					))
 				}
 

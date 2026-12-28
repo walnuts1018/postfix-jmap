@@ -36,8 +36,8 @@ var (
 
 	// Relationship Contexts for email_mailboxes
 	emailMailboxWithParentsCascadingCtx = newContextual[bool]("emailMailboxWithParentsCascading")
-	emailMailboxRelEmailCtx             = newContextual[bool]("email_mailboxes.emails.email_mailboxes.email_mailboxes_email_id_fkey")
-	emailMailboxRelMailboxCtx           = newContextual[bool]("email_mailboxes.mailboxes.email_mailboxes.email_mailboxes_mailbox_id_fkey")
+	emailMailboxRelEmailCtx             = newContextual[bool]("email_mailboxes.emails.email_mailboxes.email_mailboxes_email_account_fk")
+	emailMailboxRelMailboxCtx           = newContextual[bool]("email_mailboxes.mailboxes.email_mailboxes.email_mailboxes_mailbox_account_fk")
 
 	// Relationship Contexts for email_submissions
 	emailSubmissionWithParentsCascadingCtx = newContextual[bool]("emailSubmissionWithParentsCascading")
@@ -47,7 +47,7 @@ var (
 
 	// Relationship Contexts for emails
 	emailWithParentsCascadingCtx  = newContextual[bool]("emailWithParentsCascading")
-	emailRelMailboxesCtx          = newContextual[bool]("emails.mailboxes.email_mailboxes.email_mailboxes_email_id_fkeyemail_mailboxes.email_mailboxes_mailbox_id_fkey")
+	emailRelEmailMailboxesCtx     = newContextual[bool]("email_mailboxes.emails.email_mailboxes.email_mailboxes_email_account_fk")
 	emailRelEmailSubmissionsCtx   = newContextual[bool]("email_submissions.emails.email_submissions.email_submissions_email_id_fkey")
 	emailRelAccountCtx            = newContextual[bool]("accounts.emails.emails.emails_account_id_fkey")
 	emailRelRawBlobAccountBlobCtx = newContextual[bool]("account_blobs.emails.emails.emails_raw_blob_id_fkey")
@@ -55,7 +55,7 @@ var (
 
 	// Relationship Contexts for mailboxes
 	mailboxWithParentsCascadingCtx = newContextual[bool]("mailboxWithParentsCascading")
-	mailboxRelEmailsCtx            = newContextual[bool]("emails.mailboxes.email_mailboxes.email_mailboxes_email_id_fkeyemail_mailboxes.email_mailboxes_mailbox_id_fkey")
+	mailboxRelEmailMailboxesCtx    = newContextual[bool]("email_mailboxes.mailboxes.email_mailboxes.email_mailboxes_mailbox_account_fk")
 	mailboxRelAccountCtx           = newContextual[bool]("accounts.mailboxes.mailboxes.mailboxes_account_id_fkey")
 	mailboxRelParentCtx            = newContextual[bool]("mailboxes.mailboxes.mailboxes.mailboxes_parent_id_fkey")
 	mailboxRelReverseParentsCtx    = newContextual[bool]("mailboxes.mailboxes.mailboxes.mailboxes_parent_id_fkey")

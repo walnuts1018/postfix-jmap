@@ -121,6 +121,7 @@ func InsertEmailTx(ctx context.Context, exec bob.Executor, p InsertEmailParams) 
 		if _, err := models.EmailMailboxes.Insert(
 			&models.EmailMailboxSetter{
 				EmailID:   omit.From(emailModel.ID),
+				AccountID: omit.From(acctUUID),
 				MailboxID: omit.From(mbUUID),
 			},
 			im.OnConflict(
@@ -168,7 +169,7 @@ func GetEmailsTx(ctx context.Context, exec bob.Executor, accountID string, ids [
 		models.SelectWhere.Emails.AccountID.EQ(acctUUID),
 		models.SelectWhere.Emails.DeletedModseq.IsNull(),
 		models.SelectWhere.Emails.ID.In(uuids...),
-		models.SelectThenLoad.Email.Mailboxes(),
+		models.SelectThenLoad.Email.EmailMailboxes(),
 	).All(ctx, exec)
 	if err != nil {
 		return nil, nil, err
@@ -405,6 +406,7 @@ func UpdateEmailMailboxesAndKeywordsTx(ctx context.Context, exec bob.Executor, a
 			if _, err := models.EmailMailboxes.Insert(
 				&models.EmailMailboxSetter{
 					EmailID:   omit.From(emailUUID),
+					AccountID: omit.From(acctUUID),
 					MailboxID: omit.From(mbUUID),
 				},
 				im.OnConflict(
@@ -547,9 +549,9 @@ func toDomainEmail(em *models.Email) domain.Email {
 	if dm, ok := em.DeletedModseq.Get(); ok {
 		e.DeletedModseq = &dm
 	}
-	e.MailboxIDs = make([]string, 0, len(em.R.Mailboxes))
-	for _, mb := range em.R.Mailboxes {
-		e.MailboxIDs = append(e.MailboxIDs, mb.ID.String())
+	e.MailboxIDs = make([]string, 0, len(em.R.EmailMailboxes))
+	for _, mb := range em.R.EmailMailboxes {
+		e.MailboxIDs = append(e.MailboxIDs, mb.MailboxID.String())
 	}
 	return e
 }

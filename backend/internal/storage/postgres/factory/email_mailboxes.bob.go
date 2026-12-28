@@ -37,6 +37,7 @@ func (mods EmailMailboxModSlice) Apply(ctx context.Context, n *EmailMailboxTempl
 type EmailMailboxTemplate struct {
 	EmailID   func() uuid.UUID
 	MailboxID func() uuid.UUID
+	AccountID func() uuid.UUID
 
 	r emailMailboxR
 	f *Factory
@@ -72,14 +73,16 @@ func (o *EmailMailboxTemplate) Apply(ctx context.Context, mods ...EmailMailboxMo
 func (t EmailMailboxTemplate) setModelRels(o *models.EmailMailbox) {
 	if t.r.Email != nil {
 		rel := t.r.Email.o.Build()
-		o.EmailID = rel.ID // h2
+		o.EmailID = rel.ID          // h2
+		o.AccountID = rel.AccountID // h2
 		o.R.Email = rel
 		o.R.Loaded.Email = true
 	}
 
 	if t.r.Mailbox != nil {
 		rel := t.r.Mailbox.o.Build()
-		o.MailboxID = rel.ID // h2
+		o.MailboxID = rel.ID        // h2
+		o.AccountID = rel.AccountID // h2
 		o.R.Mailbox = rel
 		o.R.Loaded.Mailbox = true
 	}
@@ -97,6 +100,10 @@ func (o EmailMailboxTemplate) BuildSetter() *models.EmailMailboxSetter {
 	if o.MailboxID != nil {
 		val := o.MailboxID()
 		m.MailboxID = omit.From(val)
+	}
+	if o.AccountID != nil {
+		val := o.AccountID()
+		m.AccountID = omit.From(val)
 	}
 
 	return m
@@ -126,6 +133,9 @@ func (o EmailMailboxTemplate) Build() *models.EmailMailbox {
 	if o.MailboxID != nil {
 		m.MailboxID = o.MailboxID()
 	}
+	if o.AccountID != nil {
+		m.AccountID = o.AccountID()
+	}
 
 	o.setModelRels(m)
 
@@ -154,6 +164,10 @@ func ensureCreatableEmailMailbox(m *models.EmailMailboxSetter) {
 		val := random_uuid_UUID(nil)
 		m.MailboxID = omit.From(val)
 	}
+	if m.AccountID.IsUnset() {
+		val := random_uuid_UUID(nil)
+		m.AccountID = omit.From(val)
+	}
 }
 
 // insertOptRels creates and inserts any optional the relationships on *models.EmailMailbox
@@ -180,7 +194,7 @@ func (o *EmailMailboxTemplate) Create(ctx context.Context, exec bob.Executor) (*
 	var rel0 *models.Email
 
 	if o.r.Email == nil {
-		if parentModel, found := mInCreation["emails:email_mailboxes:email_mailboxes.email_mailboxes_email_id_fkey"]; found {
+		if parentModel, found := mInCreation["emails:email_mailboxes:email_mailboxes.email_mailboxes_email_account_fk"]; found {
 			if pModel, ok := parentModel.(*models.Email); ok {
 				rel0 = pModel
 			}
@@ -205,11 +219,12 @@ func (o *EmailMailboxTemplate) Create(ctx context.Context, exec bob.Executor) (*
 	}
 
 	opt.EmailID = omit.From(rel0.ID)
+	opt.AccountID = omit.From(rel0.AccountID)
 
 	var rel1 *models.Mailbox
 
 	if o.r.Mailbox == nil {
-		if parentModel, found := mInCreation["mailboxes:email_mailboxes:email_mailboxes.email_mailboxes_mailbox_id_fkey"]; found {
+		if parentModel, found := mInCreation["mailboxes:email_mailboxes:email_mailboxes.email_mailboxes_mailbox_account_fk"]; found {
 			if pModel, ok := parentModel.(*models.Mailbox); ok {
 				rel1 = pModel
 			}
@@ -234,6 +249,7 @@ func (o *EmailMailboxTemplate) Create(ctx context.Context, exec bob.Executor) (*
 	}
 
 	opt.MailboxID = omit.From(rel1.ID)
+	opt.AccountID = omit.From(rel1.AccountID)
 
 	m, err := models.EmailMailboxes.Insert(opt).One(ctx, exec)
 	if err != nil {
@@ -335,6 +351,7 @@ func (m emailMailboxMods) RandomizeAllColumns(f *faker.Faker) EmailMailboxMod {
 	return EmailMailboxModSlice{
 		EmailMailboxMods.RandomEmailID(f),
 		EmailMailboxMods.RandomMailboxID(f),
+		EmailMailboxMods.RandomAccountID(f),
 	}
 }
 
@@ -395,6 +412,37 @@ func (m emailMailboxMods) UnsetMailboxID() EmailMailboxMod {
 func (m emailMailboxMods) RandomMailboxID(f *faker.Faker) EmailMailboxMod {
 	return EmailMailboxModFunc(func(_ context.Context, o *EmailMailboxTemplate) {
 		o.MailboxID = func() uuid.UUID {
+			return random_uuid_UUID(f)
+		}
+	})
+}
+
+// Set the model columns to this value
+func (m emailMailboxMods) AccountID(val uuid.UUID) EmailMailboxMod {
+	return EmailMailboxModFunc(func(_ context.Context, o *EmailMailboxTemplate) {
+		o.AccountID = func() uuid.UUID { return val }
+	})
+}
+
+// Set the Column from the function
+func (m emailMailboxMods) AccountIDFunc(f func() uuid.UUID) EmailMailboxMod {
+	return EmailMailboxModFunc(func(_ context.Context, o *EmailMailboxTemplate) {
+		o.AccountID = f
+	})
+}
+
+// Clear any values for the column
+func (m emailMailboxMods) UnsetAccountID() EmailMailboxMod {
+	return EmailMailboxModFunc(func(_ context.Context, o *EmailMailboxTemplate) {
+		o.AccountID = nil
+	})
+}
+
+// Generates a random value for the column using the given faker
+// if faker is nil, a default faker is used
+func (m emailMailboxMods) RandomAccountID(f *faker.Faker) EmailMailboxMod {
+	return EmailMailboxModFunc(func(_ context.Context, o *EmailMailboxTemplate) {
+		o.AccountID = func() uuid.UUID {
 			return random_uuid_UUID(f)
 		}
 	})

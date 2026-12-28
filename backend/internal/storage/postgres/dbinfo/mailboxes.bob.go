@@ -159,6 +159,28 @@ var Mailboxes = Table[
 			Where:         "((role IS NOT NULL) AND (deleted_modseq IS NULL))",
 			Include:       []string{},
 		},
+		MailboxesIDAccountUnique: index{
+			Type: "btree",
+			Name: "mailboxes_id_account_unique",
+			Columns: []indexColumn{
+				{
+					Name:         "id",
+					Desc:         null.FromCond(false, true),
+					IsExpression: false,
+				},
+				{
+					Name:         "account_id",
+					Desc:         null.FromCond(false, true),
+					IsExpression: false,
+				},
+			},
+			Unique:        true,
+			Comment:       "",
+			NullsFirst:    []bool{false, false},
+			NullsDistinct: false,
+			Where:         "",
+			Include:       []string{},
+		},
 	},
 	PrimaryKey: &constraint{
 		Name:    "mailboxes_pkey",
@@ -185,7 +207,13 @@ var Mailboxes = Table[
 			ForeignColumns: []string{"id"},
 		},
 	},
-
+	Uniques: mailboxUniques{
+		MailboxesIDAccountUnique: constraint{
+			Name:    "mailboxes_id_account_unique",
+			Columns: []string{"id", "account_id"},
+			Comment: "",
+		},
+	},
 	Checks: mailboxChecks{
 		MailboxesRoleCheck: check{
 			constraint: constraint{
@@ -221,11 +249,12 @@ type mailboxIndexes struct {
 	MailboxesPkey             index
 	IdxMailboxesAccountModseq index
 	IdxMailboxesUniqueRole    index
+	MailboxesIDAccountUnique  index
 }
 
 func (i mailboxIndexes) AsSlice() []index {
 	return []index{
-		i.MailboxesPkey, i.IdxMailboxesAccountModseq, i.IdxMailboxesUniqueRole,
+		i.MailboxesPkey, i.IdxMailboxesAccountModseq, i.IdxMailboxesUniqueRole, i.MailboxesIDAccountUnique,
 	}
 }
 
@@ -240,10 +269,14 @@ func (f mailboxForeignKeys) AsSlice() []foreignKey {
 	}
 }
 
-type mailboxUniques struct{}
+type mailboxUniques struct {
+	MailboxesIDAccountUnique constraint
+}
 
 func (u mailboxUniques) AsSlice() []constraint {
-	return []constraint{}
+	return []constraint{
+		u.MailboxesIDAccountUnique,
+	}
 }
 
 type mailboxChecks struct {

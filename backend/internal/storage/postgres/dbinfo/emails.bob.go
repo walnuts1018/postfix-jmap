@@ -259,6 +259,28 @@ var Emails = Table[
 			Where:         "",
 			Include:       []string{},
 		},
+		EmailsIDAccountUnique: index{
+			Type: "btree",
+			Name: "emails_id_account_unique",
+			Columns: []indexColumn{
+				{
+					Name:         "id",
+					Desc:         null.FromCond(false, true),
+					IsExpression: false,
+				},
+				{
+					Name:         "account_id",
+					Desc:         null.FromCond(false, true),
+					IsExpression: false,
+				},
+			},
+			Unique:        true,
+			Comment:       "",
+			NullsFirst:    []bool{false, false},
+			NullsDistinct: false,
+			Where:         "",
+			Include:       []string{},
+		},
 		IdxEmailsAccountModseq: index{
 			Type: "btree",
 			Name: "idx_emails_account_modseq",
@@ -394,6 +416,13 @@ var Emails = Table[
 			ForeignColumns: []string{"id"},
 		},
 	},
+	Uniques: emailUniques{
+		EmailsIDAccountUnique: constraint{
+			Name:    "emails_id_account_unique",
+			Columns: []string{"id", "account_id"},
+			Comment: "",
+		},
+	},
 
 	Comment: "",
 }
@@ -434,6 +463,7 @@ func (c emailColumns) AsSlice() []column {
 
 type emailIndexes struct {
 	EmailsPkey               index
+	EmailsIDAccountUnique    index
 	IdxEmailsAccountModseq   index
 	IdxEmailsAccountReceived index
 	IdxEmailsMessageID       index
@@ -443,7 +473,7 @@ type emailIndexes struct {
 
 func (i emailIndexes) AsSlice() []index {
 	return []index{
-		i.EmailsPkey, i.IdxEmailsAccountModseq, i.IdxEmailsAccountReceived, i.IdxEmailsMessageID, i.IdxEmailsSearchTRGM, i.IdxEmailsThread,
+		i.EmailsPkey, i.EmailsIDAccountUnique, i.IdxEmailsAccountModseq, i.IdxEmailsAccountReceived, i.IdxEmailsMessageID, i.IdxEmailsSearchTRGM, i.IdxEmailsThread,
 	}
 }
 
@@ -459,10 +489,14 @@ func (f emailForeignKeys) AsSlice() []foreignKey {
 	}
 }
 
-type emailUniques struct{}
+type emailUniques struct {
+	EmailsIDAccountUnique constraint
+}
 
 func (u emailUniques) AsSlice() []constraint {
-	return []constraint{}
+	return []constraint{
+		u.EmailsIDAccountUnique,
+	}
 }
 
 type emailChecks struct{}

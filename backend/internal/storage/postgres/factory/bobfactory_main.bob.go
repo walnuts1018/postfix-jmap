@@ -269,6 +269,7 @@ func (f *Factory) fromExistingEmailMailbox(ctx context.Context, m *models.EmailM
 
 	o.EmailID = func() uuid.UUID { return m.EmailID }
 	o.MailboxID = func() uuid.UUID { return m.MailboxID }
+	o.AccountID = func() uuid.UUID { return m.AccountID }
 
 	path, ok := factoryPathCtx.Value(ctx)
 	if !ok {
@@ -413,8 +414,8 @@ func (f *Factory) fromExistingEmail(ctx context.Context, m *models.Email) *Email
 	}
 	path[m] = struct{}{}
 	defer delete(path, m)
-	if len(m.R.Mailboxes) > 0 {
-		EmailMods.AddExistingMailboxes(m.R.Mailboxes...).Apply(ctx, o)
+	if len(m.R.EmailMailboxes) > 0 {
+		EmailMods.AddExistingEmailMailboxes(m.R.EmailMailboxes...).Apply(ctx, o)
 	}
 	if len(m.R.EmailSubmissions) > 0 {
 		EmailMods.AddExistingEmailSubmissions(m.R.EmailSubmissions...).Apply(ctx, o)
@@ -476,8 +477,8 @@ func (f *Factory) fromExistingMailbox(ctx context.Context, m *models.Mailbox) *M
 	}
 	path[m] = struct{}{}
 	defer delete(path, m)
-	if len(m.R.Emails) > 0 {
-		MailboxMods.AddExistingEmails(m.R.Emails...).Apply(ctx, o)
+	if len(m.R.EmailMailboxes) > 0 {
+		MailboxMods.AddExistingEmailMailboxes(m.R.EmailMailboxes...).Apply(ctx, o)
 	}
 	if m.R.Account != nil {
 		MailboxMods.WithExistingAccount(m.R.Account).Apply(ctx, o)
