@@ -291,6 +291,8 @@ func (db *DB) QueryEmails(
 	if collapseThreads {
 		window := []bob.Mod[*clause.Window]{wm.PartitionBy(models.Emails.Columns.ThreadID)}
 		columns := map[string]string{"receivedAt": "received_at", "sentAt": "sent_at", "size": "size_bytes", "subject": "subject", "from": "from_addr", "to": "to_addr"}
+		innerColumns := []any{models.Emails.Columns.ID, models.Emails.Columns.ThreadID}
+		selected := map[string]bool{"id": true, "thread_id": true}
 		for _, sort := range sorts {
 			if col := emailSortColumn(sort.Property); col != nil {
 				if sort.IsAscending {
@@ -298,11 +300,23 @@ func (db *DB) QueryEmails(
 				} else {
 					window = append(window, wm.OrderBy(col).Desc())
 				}
+				if column := columns[sort.Property]; !selected[column] {
+					innerColumns = append(innerColumns, col)
+					selected[column] = true
+				}
 			}
 		}
 		window = append(window, wm.OrderBy(models.Emails.Columns.ID).Desc())
-		q.Apply(sm.Columns(models.Emails.Columns.ID, models.Emails.Columns.ThreadID, models.Emails.Columns.ReceivedAt, models.Emails.Columns.SentAt, models.Emails.Columns.SizeBytes, models.Emails.Columns.Subject, models.Emails.Columns.FromAddr, models.Emails.Columns.ToAddr, psql.F("row_number")(fm.Over(window...)).As("rn")))
-		outer := psql.Select(sm.Columns(psql.Quote("ranked", "id")), sm.From(q.BaseQuery).As("ranked"), sm.Where(psql.Quote("ranked", "rn").EQ(psql.Arg(1))))
+		inner := psql.Select(
+			sm.Columns(append(innerColumns, psql.F("row_number")(fm.Over(window...)).As("rn"))...),
+			sm.From(models.Emails.Name()),
+			sm.Where(models.Emails.Columns.AccountID.EQ(psql.Arg(acctUUID))),
+			sm.Where(models.Emails.Columns.DeletedModseq.IsNull()),
+		)
+		if filterExpr != nil {
+			inner.Apply(sm.Where(filterExpr))
+		}
+		outer := psql.Select(sm.Columns(psql.Quote("ranked", "id")), sm.From(inner).As("ranked"), sm.Where(psql.Quote("ranked", "rn").EQ(psql.Arg(1))))
 		for _, sort := range sorts {
 			if column, ok := columns[sort.Property]; ok {
 				if sort.IsAscending {
