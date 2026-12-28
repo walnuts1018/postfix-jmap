@@ -154,7 +154,7 @@ func (db *DB) SubmissionChanges(ctx context.Context, accountID string, since int
 // ClaimSubmissionForSending atomically transitions a pending submission to sending.
 // It returns (submission, true, nil) when the caller wins the claim, and (zero, false, nil)
 // when another worker already claimed or finished the submission.
-func (db *DB) ClaimSubmissionForSending(ctx context.Context, submissionID string) (domain.EmailSubmission, bool, error) {
+func (db *DB) ClaimSubmissionForSending(ctx context.Context, submissionID string, maxAttempts int) (domain.EmailSubmission, bool, error) {
 	subUUID, err := parseUUID(submissionID)
 	if err != nil {
 		return domain.EmailSubmission{}, false, err
@@ -166,7 +166,7 @@ func (db *DB) ClaimSubmissionForSending(ctx context.Context, submissionID string
 	)
 	m, err := models.EmailSubmissions.Update(
 		um.Where(models.EmailSubmissions.Columns.ID.EQ(psql.Arg(subUUID))),
-		um.Where(models.EmailSubmissions.Columns.AttemptCount.LT(psql.Arg(int32(1000)))),
+		um.Where(models.EmailSubmissions.Columns.AttemptCount.LT(psql.Arg(int32(maxAttempts)))),
 		um.Where(psql.Or(models.EmailSubmissions.Columns.Status.EQ(psql.Arg(string(domain.SubmissionPending))), leaseExpired)),
 		(&models.EmailSubmissionSetter{
 			Status:    omit.From(string(domain.SubmissionSending)),

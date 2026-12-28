@@ -76,7 +76,8 @@ func (w *DeliveryWorker) handleMessage(ctx context.Context, msg amqp.Delivery) {
 		return
 	}
 
-	sub, claimed, err := w.db.ClaimSubmissionForSending(ctx, evt.SubmissionID)
+	maxAttempts := len(mq.RetryTiers) + 1
+	sub, claimed, err := w.db.ClaimSubmissionForSending(ctx, evt.SubmissionID, maxAttempts)
 	if err != nil {
 		slog.Error("claim submission failed", "submissionId", evt.SubmissionID, "err", err)
 		_ = msg.Nack(false, true)
@@ -90,6 +91,10 @@ func (w *DeliveryWorker) handleMessage(ctx context.Context, msg amqp.Delivery) {
 			return
 		}
 		if current.Status == domain.SubmissionSending {
+			if current.AttemptCount >= maxAttempts {
+				w.handleFailure(ctx, msg, current, current.AttemptCount, fmt.Errorf("delivery lease expired after %d attempts", current.AttemptCount))
+				return
+			}
 			if err := mq.PublishJSON(ctx, w.ch, mq.ExchangeOutboundDLX, mq.RetryTiers[2].Key, evt); err != nil {
 				slog.Error("failed to defer active submission", "submissionId", evt.SubmissionID, "err", err)
 				_ = msg.Nack(false, true)
