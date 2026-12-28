@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -87,7 +88,7 @@ func Load() (Config, error) {
 		S3AccessKeyID:             envOr("S3_ACCESS_KEY_ID", ""),
 		S3SecretAccessKey:         envOr("S3_SECRET_ACCESS_KEY", ""),
 		S3UsePathStyle:            envBool("S3_USE_PATH_STYLE", true),
-		RabbitMQURL:               envOr("RABBITMQ_URL", ""),
+		RabbitMQURL:               loadRabbitMQURL(),
 		ValkeyURL:                 envOr("VALKEY_URL", ""),
 		ZitadelIssuer:             strings.TrimRight(envOr("ZITADEL_ISSUER", ""), "/"),
 		ZitadelJWKSURL:            envOr("ZITADEL_JWKS_URL", ""),
@@ -138,6 +139,23 @@ func Load() (Config, error) {
 	}
 
 	return cfg, nil
+}
+
+func loadRabbitMQURL() string {
+	if value := envOr("RABBITMQ_URL", ""); value != "" {
+		return value
+	}
+	username := envOr("RABBITMQ_USERNAME", "")
+	password := envOr("RABBITMQ_PASSWORD", "")
+	if username == "" || password == "" {
+		return ""
+	}
+	host := envOr("RABBITMQ_HOST", "default.rabbitmq.svc.cluster.local:5672")
+	vhost := strings.Trim(envOr("RABBITMQ_VHOST", "/"), "/")
+	if vhost == "" {
+		vhost = "/"
+	}
+	return (&url.URL{Scheme: "amqp", User: url.UserPassword(username, password), Host: host, Path: "/" + vhost}).String()
 }
 
 // ValidateAPI verifies required configuration for the api subcommand.
