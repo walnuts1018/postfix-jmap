@@ -197,7 +197,7 @@ export function MailPage() {
           body: `\n\n${detailQuery.data.preview}`,
         });
         setComposeOpen(true);
-      } else if (e.key === "s" && detailQuery.data) {
+      } else if (e.key === "s" && detailQuery.data && !isReadOnly) {
         flagMutation.mutate(detailQuery.data);
       } else if (e.key === "#" && detailQuery.data && !isReadOnly) {
         deleteMutation.mutate(detailQuery.data);

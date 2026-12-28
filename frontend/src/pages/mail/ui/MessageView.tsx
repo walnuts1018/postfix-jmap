@@ -219,6 +219,7 @@ export function MessageView({
               aria-pressed={flagged}
               aria-keyshortcuts="s"
               title={flagged ? t("mail.actions.unstarTitle") : t("mail.actions.starTitle")}
+              disabled={readOnly}
               onClick={() => onToggleFlag(email)}
             >
               <Star
