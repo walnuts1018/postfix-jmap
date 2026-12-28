@@ -80,12 +80,11 @@ jobs:
 
       - name: Export image digests
         id: export-digests
+        env:
+          BAKE_METADATA: ${{ steps.bake.outputs.metadata }}
         run: |
           set -euo pipefail
-          cat > "$RUNNER_TEMP/bake-metadata.json" <<'BAKE_METADATA'
-          ${{ steps.bake.outputs.metadata }}
-          BAKE_METADATA
-          digest_map="$(jq -c 'to_entries | map(select((.value | type) == "object" and .value["containerimage.digest"] != null)) | map({target: .key, digest: .value["containerimage.digest"]})' "$RUNNER_TEMP/bake-metadata.json")"
+          digest_map="$(jq -c 'to_entries | map(select((.value | type) == "object" and .value["containerimage.digest"] != null)) | map({target: .key, digest: .value["containerimage.digest"]})' <<< "$BAKE_METADATA")"
           jq -e 'length == 2 and all(.[]; (.target | type) == "string" and (.digest | test("^sha256:[0-9a-f]{64}$")))' <<< "$digest_map" >/dev/null
           printf 'digests=%s\n' "$digest_map" >> "$GITHUB_OUTPUT"
 
