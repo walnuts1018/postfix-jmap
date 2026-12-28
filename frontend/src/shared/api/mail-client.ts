@@ -416,8 +416,29 @@ export async function sendEmail(params: {
     !submission[1]["created"] ||
     Object.keys(expectRecord(submission[1]["created"], "submission created")).length === 0
   ) {
-    throw new Error("Could not send message");
+    const emailResp = result.methodResponses.find((item) => item[2] === "c0");
+    const emailErr = formatSetError(emailResp?.[1]?.["notCreated"]);
+    const subErr = formatSetError(submission?.[1]?.["notCreated"]);
+    const detail = subErr || emailErr;
+    throw new Error(detail ? `Could not send message: ${detail}` : "Could not send message");
   }
+}
+
+function formatSetError(raw: unknown): string {
+  if (typeof raw !== "object" || raw === null) {
+    return "";
+  }
+  const first = Object.values(raw)[0];
+  if (typeof first !== "object" || first === null) {
+    return "";
+  }
+  const rec = Object.fromEntries(Object.entries(first));
+  const type = typeof rec["type"] === "string" ? rec["type"] : "";
+  const description = typeof rec["description"] === "string" ? rec["description"] : "";
+  if (type && description) {
+    return `${type}: ${description}`;
+  }
+  return description || type;
 }
 
 export async function saveDraft(params: {

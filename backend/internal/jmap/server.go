@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"mime"
 	"net/http"
@@ -16,8 +17,11 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/walnuts1018/postfix-jmap/internal/auth"
 	"github.com/walnuts1018/postfix-jmap/internal/config"
@@ -181,21 +185,72 @@ func (s *Server) executeRequest(ctx context.Context, p domain.Principal, req Req
 	createdIDs := make(map[string]string, len(req.CreatedIDs))
 	maps.Copy(createdIDs, req.CreatedIDs)
 
+	tracer := otel.Tracer("walnuts-mail/jmap")
 	responses := make([]Invocation, 0, len(req.MethodCalls))
 	for _, call := range req.MethodCalls {
+		spanCtx, span := tracer.Start(ctx, "jmap."+call.Name, trace.WithAttributes(
+			attribute.String("jmap.method", call.Name),
+			attribute.String("jmap.call_id", call.CallID),
+			attribute.String("enduser.id", p.Sub),
+		))
 		resolvedArgs, err := resolveResultReferences(call.Args, responses)
 		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+			slog.ErrorContext(spanCtx, "jmap invalid result reference",
+				"method", call.Name,
+				"callId", call.CallID,
+				"sub", p.Sub,
+				"err", err,
+			)
+			span.End()
 			responses = append(responses, errorInvocation(call.CallID, "invalidResultReference", err.Error()))
 			continue
 		}
 
 		start := time.Now()
-		inv := s.dispatchMethod(ctx, p, call.Name, resolvedArgs, call.CallID, createdIDs)
+		inv := s.dispatchMethod(spanCtx, p, call.Name, resolvedArgs, call.CallID, createdIDs)
+		duration := time.Since(start).Seconds()
+		status := "ok"
+		if inv.Name == "error" {
+			errType := getStringArg(inv.Args, "type")
+			desc := getStringArg(inv.Args, "description")
+			status = "error"
+			span.SetStatus(codes.Error, errType+": "+desc)
+			span.SetAttributes(attribute.String("jmap.error.type", errType))
+			slog.ErrorContext(spanCtx, "jmap method failed",
+				"method", call.Name,
+				"callId", call.CallID,
+				"sub", p.Sub,
+				"errorType", errType,
+				"description", desc,
+			)
+		} else {
+			for _, field := range []string{"notCreated", "notUpdated", "notDestroyed"} {
+				if m, ok := inv.Args[field].(map[string]SetError); ok && len(m) > 0 {
+					status = "partial_error"
+					span.SetStatus(codes.Error, field)
+					for id, se := range m {
+						slog.ErrorContext(spanCtx, "jmap set operation failed",
+							"method", call.Name,
+							"callId", call.CallID,
+							"sub", p.Sub,
+							"field", field,
+							"id", id,
+							"errorType", se.Type,
+							"description", se.Description,
+						)
+					}
+				}
+			}
+		}
 		if s.metrics != nil {
-			s.metrics.JMAPMethodDuration.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(
+			s.metrics.JMAPMethodDuration.Record(spanCtx, duration, metric.WithAttributes(
 				attribute.String("method", call.Name),
+				attribute.String("status", status),
 			))
 		}
+		span.End()
 		responses = append(responses, inv)
 	}
 
