@@ -13,6 +13,9 @@ async function proxyRequest(request: Request, splat: string): Promise<Response> 
 
   const incoming = new URL(request.url);
   const target = new URL(`${getApiBaseUrl()}/jmap/${splat}`);
+  if (!target.pathname.startsWith("/jmap/")) {
+    return new Response("Invalid path", { status: 400 });
+  }
   target.search = incoming.search;
 
   const headers = new Headers(request.headers);
@@ -25,7 +28,8 @@ async function proxyRequest(request: Request, splat: string): Promise<Response> 
     headers,
   };
   if (request.method !== "GET" && request.method !== "HEAD") {
-    init.body = await request.arrayBuffer();
+    init.body = request.body;
+    Object.assign(init, { duplex: "half" });
   }
 
   const upstream = await fetch(target, init);

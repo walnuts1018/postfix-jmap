@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"mime"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -345,14 +345,22 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = rc.Close() }()
 
 	if qType := r.URL.Query().Get("type"); qType != "" {
-		ct = qType
+		if parsed, _, err := mime.ParseMediaType(qType); err == nil {
+			ct = parsed
+		}
+	}
+	if _, _, err := mime.ParseMediaType(ct); err != nil {
+		ct = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", ct)
 	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
 	w.Header().Set("Content-Security-Policy", "default-src 'none'")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	safeName := strings.ReplaceAll(strings.ReplaceAll(name, `"`, ""), "\n", "")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, safeName))
+	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": name})
+	if disposition == "" {
+		disposition = "attachment"
+	}
+	w.Header().Set("Content-Disposition", disposition)
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.Copy(w, rc)
 }
