@@ -83,7 +83,19 @@ func (w *DeliveryWorker) handleMessage(ctx context.Context, msg amqp.Delivery) {
 		return
 	}
 	if !claimed {
-		// Another worker already claimed or completed this submission.
+		current, err := w.db.GetSubmission(ctx, evt.SubmissionID)
+		if err != nil {
+			slog.Error("failed to inspect unclaimed submission", "submissionId", evt.SubmissionID, "err", err)
+			_ = msg.Nack(false, true)
+			return
+		}
+		if current.Status == domain.SubmissionSending {
+			if err := mq.PublishJSON(ctx, w.ch, mq.ExchangeOutboundDLX, mq.RetryTiers[2].Key, evt); err != nil {
+				slog.Error("failed to defer active submission", "submissionId", evt.SubmissionID, "err", err)
+				_ = msg.Nack(false, true)
+				return
+			}
+		}
 		_ = msg.Ack(false)
 		return
 	}

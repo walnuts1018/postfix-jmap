@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"time"
 
 	"github.com/aarondl/opt/omit"
 	"github.com/aarondl/opt/omitnull"
@@ -158,15 +159,22 @@ func (db *DB) ClaimSubmissionForSending(ctx context.Context, submissionID string
 	if err != nil {
 		return domain.EmailSubmission{}, false, err
 	}
+	now := time.Now().UTC()
+	leaseExpired := psql.And(
+		models.EmailSubmissions.Columns.Status.EQ(psql.Arg(string(domain.SubmissionSending))),
+		models.EmailSubmissions.Columns.UpdatedAt.LT(psql.Arg(now.Add(-5*time.Minute))),
+	)
 	m, err := models.EmailSubmissions.Update(
-		models.UpdateWhere.EmailSubmissions.ID.EQ(subUUID),
-		models.UpdateWhere.EmailSubmissions.Status.EQ(string(domain.SubmissionPending)),
-		models.UpdateWhere.EmailSubmissions.AttemptCount.LT(int32(1000)),
+		um.Where(models.EmailSubmissions.Columns.ID.EQ(psql.Arg(subUUID))),
+		um.Where(models.EmailSubmissions.Columns.AttemptCount.LT(psql.Arg(int32(1000)))),
+		um.Where(psql.Or(models.EmailSubmissions.Columns.Status.EQ(psql.Arg(string(domain.SubmissionPending))), leaseExpired)),
 		(&models.EmailSubmissionSetter{
-			Status: omit.From(string(domain.SubmissionSending)),
+			Status:    omit.From(string(domain.SubmissionSending)),
+			UpdatedAt: omit.From(now),
 		}).UpdateMod(),
-		// Increment attempt_count atomically inside the conditional UPDATE.
-		um.SetCol("attempt_count").To(psql.Raw("attempt_count + 1")),
+		um.SetCol(models.EmailSubmissions.Columns.AttemptCount.Name()).To(
+			models.EmailSubmissions.Columns.AttemptCount.Plus(psql.Arg(int32(1))),
+		),
 	).One(ctx, db.bobDB)
 	if isSQLNoRows(err) {
 		return domain.EmailSubmission{}, false, nil
@@ -189,6 +197,7 @@ func (db *DB) UpdateSubmissionStatus(ctx context.Context, submissionID string, s
 			Status:       omit.From(string(status)),
 			AttemptCount: omit.From(int32(attemptCount)),
 			LastError:    omitnull.FromPtr(lastErr),
+			UpdatedAt:    omit.From(time.Now().UTC()),
 		}).UpdateMod(),
 	).Exec(ctx, db.bobDB)
 	return err
