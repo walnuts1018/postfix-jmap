@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"time"
 
 	"github.com/emersion/go-smtp"
@@ -139,10 +140,15 @@ func (w *DeliveryWorker) handleFailure(ctx context.Context, msg amqp.Delivery, s
 }
 
 func sendPlainRelay(addr, from string, to []string, msg []byte) error {
-	c, err := smtp.Dial(addr)
+	conn, err := net.DialTimeout("tcp", addr, 10*time.Second)
 	if err != nil {
 		return err
 	}
+	if err := conn.SetDeadline(time.Now().Add(60 * time.Second)); err != nil {
+		_ = conn.Close()
+		return err
+	}
+	c := smtp.NewClient(conn)
 	defer func() { _ = c.Close() }()
 
 	if err := c.Mail(from, nil); err != nil {
