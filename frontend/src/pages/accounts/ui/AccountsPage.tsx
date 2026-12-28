@@ -205,6 +205,7 @@ export function AccountsPage() {
                     >
                       <div className="flex items-center justify-between gap-3">
                         <span
+                          translate="no"
                           className={cn(
                             "truncate text-sm font-medium",
                             active ? "text-accent-ink" : "text-ink",
@@ -293,7 +294,9 @@ export function AccountsPage() {
             <div className="space-y-4 rounded-xl border border-border bg-surface p-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 space-y-1">
-                  <h2 className="truncate text-base font-semibold text-ink">{selected.address}</h2>
+                  <h2 translate="no" className="truncate text-base font-semibold text-ink">
+                    {selected.address}
+                  </h2>
                   <div className="flex items-center gap-2 text-xs text-ink-subtle tabular-nums">
                     <Badge variant="accent">{ROLE_LABELS[selected.role]}</Badge>
                     <span>
@@ -447,7 +450,9 @@ export function AccountsPage() {
                         key={g.zitadelSub}
                         className="flex items-center justify-between gap-2 px-3 py-2.5 text-sm"
                       >
-                        <span className="truncate font-mono text-xs text-ink">{g.zitadelSub}</span>
+                        <span translate="no" className="truncate font-mono text-xs text-ink">
+                          {g.zitadelSub}
+                        </span>
                         <div className="flex shrink-0 items-center gap-2">
                           <Badge>{ROLE_LABELS[g.role]}</Badge>
                           {g.role !== "owner" ? (

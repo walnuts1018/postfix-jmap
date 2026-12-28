@@ -1,6 +1,14 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Paperclip, Send, X } from "lucide-react";
-import { type DragEvent, type SyntheticEvent, useEffect, useId, useRef, useState } from "react";
+import { LoaderCircle, Paperclip, Send, X } from "lucide-react";
+import {
+  type DragEvent,
+  type KeyboardEvent,
+  type SyntheticEvent,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 import {
   type MailAccount,
@@ -47,6 +55,7 @@ export function Composer({
   const [body, setBody] = useState(initialBody);
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [toError, setToError] = useState<string | null>(null);
   const [draftStatus, setDraftStatus] = useState<string>("");
   const [isDragging, setIsDragging] = useState(false);
 
@@ -54,9 +63,11 @@ export function Composer({
   const pendingSave = useRef<Promise<void>>(Promise.resolve());
   const sending = useRef(false);
   const timerRef = useRef<number | undefined>(undefined);
+  const dragDepthRef = useRef(0);
 
   const fromId = useId();
   const toId = useId();
+  const toErrId = useId();
   const subjId = useId();
   const bodyId = useId();
 
@@ -172,25 +183,59 @@ export function Composer({
     }
   }
 
+  function handleDragEnter(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDragging(true);
+  }
+
+  function handleDragLeave(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDragging(false);
+    }
+  }
+
   function handleDrop(e: DragEvent<HTMLDivElement>) {
     e.preventDefault();
+    dragDepthRef.current = 0;
     setIsDragging(false);
     void handleFiles(e.dataTransfer.files);
   }
 
+  function triggerSend() {
+    const recipients = to
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (recipients.length === 0) {
+      setToError("Add at least one recipient");
+      return;
+    }
+    setToError(null);
+    setError(null);
+    sendMutation.mutate();
+  }
+
   function handleSubmit(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
-    sendMutation.mutate();
+    triggerSend();
+  }
+
+  function handleBodyKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !sendMutation.isPending) {
+      e.preventDefault();
+      triggerSend();
+    }
   }
 
   return (
     <Dialog open={open} onClose={onClose} title="Compose" className="max-w-2xl">
       <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setIsDragging(true);
-        }}
-        onDragLeave={() => setIsDragging(false)}
+        onDragEnter={handleDragEnter}
+        onDragOver={(e) => e.preventDefault()}
+        onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         className={cn(
           "rounded-lg transition-colors duration-150",
@@ -220,23 +265,36 @@ export function Composer({
               </select>
             </div>
 
-            <div className="grid grid-cols-1 items-center gap-1 sm:grid-cols-[4.5rem_1fr] sm:gap-3">
-              <label htmlFor={toId} className="text-xs font-medium text-ink-muted">
+            <div className="grid grid-cols-1 items-start gap-1 sm:grid-cols-[4.5rem_1fr] sm:gap-3">
+              <label htmlFor={toId} className="text-xs font-medium text-ink-muted sm:pt-2.5">
                 To
               </label>
-              <Input
-                id={toId}
-                type="text"
-                inputMode="email"
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-                placeholder="name@example.com"
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                required
-              />
+              <div className="space-y-1">
+                <Input
+                  id={toId}
+                  name="to"
+                  type="text"
+                  inputMode="email"
+                  value={to}
+                  onChange={(e) => {
+                    setTo(e.target.value);
+                    if (toError) setToError(null);
+                  }}
+                  placeholder="name@example.com"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  required
+                  aria-invalid={toError ? "true" : undefined}
+                  aria-describedby={toError ? toErrId : undefined}
+                />
+                {toError ? (
+                  <p id={toErrId} role="alert" className="text-xs font-medium text-danger">
+                    {toError}
+                  </p>
+                ) : null}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 items-center gap-1 sm:grid-cols-[4.5rem_1fr] sm:gap-3">
@@ -261,6 +319,7 @@ export function Composer({
               id={bodyId}
               value={body}
               onChange={(e) => setBody(e.target.value)}
+              onKeyDown={handleBodyKeyDown}
               rows={10}
               placeholder="Write a message"
               className="min-h-48 w-full resize-y rounded-md border border-border-strong bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-ink-subtle focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent"
@@ -321,7 +380,11 @@ export function Composer({
                 Cancel
               </Button>
               <Button type="submit" variant="primary" disabled={sendMutation.isPending}>
-                <Send className="size-3.5" aria-hidden="true" />
+                {sendMutation.isPending ? (
+                  <LoaderCircle className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
+                ) : (
+                  <Send className="size-3.5" aria-hidden="true" />
+                )}
                 {sendMutation.isPending ? "Sending…" : "Send"}
               </Button>
             </div>

@@ -40,6 +40,7 @@ body {
   min-height: 100%;
   background-color: var(--color-canvas);
   color: var(--color-ink);
+  touch-action: manipulation;
 }
 
 /* Subtle themed scrollbars for independent app-shell panes. */

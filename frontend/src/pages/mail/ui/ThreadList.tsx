@@ -1,4 +1,4 @@
-import { Inbox, Paperclip, Search, Star } from "lucide-react";
+import { Inbox, Paperclip, RefreshCw, Search, Star, X } from "lucide-react";
 
 import type { JMAPEmail } from "#/shared/api";
 
@@ -11,12 +11,14 @@ export interface ThreadListProps {
   folderName: string;
   emails: JMAPEmail[];
   isLoading: boolean;
+  isFetching?: boolean;
   selectedEmailId: string | null;
   searchQuery: string;
   filterMode: ListFilterMode;
   onSearchChange: (q: string) => void;
   onFilterModeChange: (mode: ListFilterMode) => void;
   onClearFilters: () => void;
+  onRefresh?: () => void;
   onSelect: (email: JMAPEmail) => void;
 }
 
@@ -31,12 +33,14 @@ export function ThreadList({
   folderName,
   emails,
   isLoading,
+  isFetching = false,
   selectedEmailId,
   searchQuery,
   filterMode,
   onSearchChange,
   onFilterModeChange,
   onClearFilters,
+  onRefresh,
   onSelect,
 }: ThreadListProps) {
   const hasFilters = Boolean(searchQuery.trim()) || filterMode !== "all";
@@ -47,11 +51,28 @@ export function ThreadList({
       className="flex h-full min-h-0 flex-col border-r border-border bg-surface"
     >
       <div className="shrink-0 space-y-2.5 border-b border-border px-3 pt-3 pb-2.5">
-        <div className="hidden items-baseline justify-between gap-2 px-0.5 md:flex">
-          <h2 className="truncate text-sm font-semibold text-ink">{folderName}</h2>
-          <span className="shrink-0 text-xs text-ink-subtle tabular-nums">
-            {isLoading ? "" : emails.length}
-          </span>
+        <div className="hidden items-center justify-between gap-2 px-0.5 md:flex">
+          <div className="flex min-w-0 items-baseline gap-2">
+            <h2 className="truncate text-sm font-semibold text-ink">{folderName}</h2>
+            <span className="shrink-0 text-xs text-ink-subtle tabular-nums">
+              {isLoading ? "" : emails.length}
+            </span>
+          </div>
+          {onRefresh ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-7"
+              aria-label="Refresh messages"
+              title="Refresh"
+              onClick={onRefresh}
+            >
+              <RefreshCw
+                className={cn("size-3.5", isFetching ? "motion-safe:animate-spin" : "")}
+                aria-hidden="true"
+              />
+            </Button>
+          ) : null}
         </div>
 
         <search className="relative block">
@@ -61,16 +82,27 @@ export function ThreadList({
           />
           <Input
             type="search"
+            name="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search mail"
+            placeholder="Search mail…"
             aria-label="Search mail"
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="none"
             spellCheck={false}
-            className="h-8 pl-8 text-sm"
+            className={cn("h-8 pl-8 text-sm", searchQuery ? "pr-8" : "")}
           />
+          {searchQuery ? (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => onSearchChange("")}
+              className="absolute top-1/2 right-1.5 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-ink-subtle transition-colors duration-150 hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <X className="size-3.5" aria-hidden="true" />
+            </button>
+          ) : null}
         </search>
 
         <fieldset className="flex flex-wrap items-center gap-1 border-0 p-0">
@@ -146,13 +178,17 @@ export function ThreadList({
                   >
                     <span className="mt-1.5 flex w-2 shrink-0 justify-center">
                       {unread ? (
-                        <span className="size-2 rounded-full bg-accent" aria-label="Unread" />
+                        <>
+                          <span className="size-2 rounded-full bg-accent" aria-hidden="true" />
+                          <span className="sr-only">Unread: </span>
+                        </>
                       ) : null}
                     </span>
 
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline justify-between gap-2">
                         <span
+                          translate="no"
                           className={cn(
                             "truncate text-sm",
                             unread ? "font-semibold text-ink" : "font-normal text-ink-muted",
@@ -180,16 +216,22 @@ export function ThreadList({
                           {email.subject || "(no subject)"}
                         </span>
                         {flagged ? (
-                          <Star
-                            className="size-3.5 shrink-0 fill-current text-star"
-                            aria-label="Starred"
-                          />
+                          <>
+                            <Star
+                              className="size-3.5 shrink-0 fill-current text-star"
+                              aria-hidden="true"
+                            />
+                            <span className="sr-only">Starred</span>
+                          </>
                         ) : null}
                         {email.hasAttachment ? (
-                          <Paperclip
-                            className="size-3.5 shrink-0 text-ink-subtle"
-                            aria-label="Has attachment"
-                          />
+                          <>
+                            <Paperclip
+                              className="size-3.5 shrink-0 text-ink-subtle"
+                              aria-hidden="true"
+                            />
+                            <span className="sr-only">Has attachment</span>
+                          </>
                         ) : null}
                       </span>
 

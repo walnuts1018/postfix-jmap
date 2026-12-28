@@ -67,7 +67,9 @@ export function AccountSwitcher({
                       active ? "bg-accent" : "bg-border-strong",
                     )}
                   />
-                  <span className="truncate">{acct.address}</span>
+                  <span translate="no" className="truncate">
+                    {acct.address}
+                  </span>
                 </span>
                 {acct.role === "read_only" ? (
                   <Eye className="size-3.5 shrink-0 text-ink-subtle" aria-label="Read-only" />

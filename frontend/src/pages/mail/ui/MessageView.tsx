@@ -1,18 +1,35 @@
 import { useQuery } from "@tanstack/react-query";
-import { Download, Forward, Image as ImageIcon, Mail, Reply, Star, Trash2 } from "lucide-react";
+import {
+  Download,
+  Forward,
+  Image as ImageIcon,
+  Mail,
+  MailOpen,
+  Reply,
+  Star,
+  Trash2,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { downloadBlobUrl, type JMAPEmail } from "#/shared/api";
-import { buildSandboxedSrcDoc, formatBytes, sanitizeEmailHtml } from "#/shared/lib";
+import { downloadBlobUrl, type JMAPAddress, type JMAPEmail } from "#/shared/api";
+import {
+  buildSandboxedSrcDoc,
+  formatBytes,
+  formatFullDateTime,
+  sanitizeEmailHtml,
+} from "#/shared/lib";
 import { Button } from "#/shared/ui";
 
 export interface MessageViewProps {
   accountId: string;
   email: JMAPEmail | null;
   isLoading?: boolean;
+  isDeleting?: boolean;
+  readOnly?: boolean;
   onReply: (email: JMAPEmail) => void;
   onForward: (email: JMAPEmail) => void;
   onToggleFlag: (email: JMAPEmail) => void;
+  onToggleRead: (email: JMAPEmail) => void;
   onDelete: (email: JMAPEmail) => void;
 }
 
@@ -24,13 +41,20 @@ function getInitials(name: string, emailAddress: string): string {
   return source.charAt(0).toUpperCase();
 }
 
+function formatAddresses(addresses: JMAPAddress[]): string {
+  return addresses.map((a) => (a.name ? `${a.name} <${a.email}>` : a.email)).join(", ");
+}
+
 export function MessageView({
   accountId,
   email,
   isLoading = false,
+  isDeleting = false,
+  readOnly = false,
   onReply,
   onForward,
   onToggleFlag,
+  onToggleRead,
   onDelete,
 }: MessageViewProps) {
   const [allowImagesFor, setAllowImagesFor] = useState<string | null>(null);
@@ -120,21 +144,33 @@ export function MessageView({
           <Mail className="size-5" aria-hidden="true" />
         </div>
         <p className="text-sm font-medium text-ink-muted">Select a message</p>
-        <div className="hidden items-center gap-4 text-xs text-ink-subtle lg:flex">
-          <span className="inline-flex items-center gap-1.5">
+        <div className="hidden flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-ink-subtle lg:flex">
+          <span className="inline-flex items-center gap-1">
             <kbd className="rounded border border-border-strong bg-surface px-1.5 py-0.5 font-sans text-xs text-ink-muted">
               J
             </kbd>
             <kbd className="rounded border border-border-strong bg-surface px-1.5 py-0.5 font-sans text-xs text-ink-muted">
               K
             </kbd>
-            Navigate
+            <span className="ml-0.5">Navigate</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <kbd className="rounded border border-border-strong bg-surface px-1.5 py-0.5 font-sans text-xs text-ink-muted">
               C
             </kbd>
             Compose
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="rounded border border-border-strong bg-surface px-1.5 py-0.5 font-sans text-xs text-ink-muted">
+              R
+            </kbd>
+            Reply
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="rounded border border-border-strong bg-surface px-1.5 py-0.5 font-sans text-xs text-ink-muted">
+              S
+            </kbd>
+            Star
           </span>
           <span className="inline-flex items-center gap-1.5">
             <kbd className="rounded border border-border-strong bg-surface px-1.5 py-0.5 font-sans text-xs text-ink-muted">
@@ -148,10 +184,11 @@ export function MessageView({
   }
 
   const flagged = Boolean(email.keywords["$flagged"]);
+  const seen = Boolean(email.keywords["$seen"]);
   const primarySender = email.from[0];
-  const senderDisplay = primarySender?.name || primarySender?.email || "(unknown)";
-  const fromStr = email.from.map((a) => (a.name ? `${a.name} <${a.email}>` : a.email)).join(", ");
-  const toStr = email.to.map((a) => a.email).join(", ");
+  const fromStr = formatAddresses(email.from);
+  const toStr = formatAddresses(email.to);
+  const ccStr = formatAddresses(email.cc);
 
   return (
     <article
@@ -174,7 +211,8 @@ export function MessageView({
               size="icon"
               aria-label={flagged ? "Remove star" : "Star message"}
               aria-pressed={flagged}
-              title={flagged ? "Remove star" : "Star"}
+              aria-keyshortcuts="s"
+              title={flagged ? "Remove star (S)" : "Star (S)"}
               onClick={() => onToggleFlag(email)}
             >
               <Star
@@ -182,11 +220,27 @@ export function MessageView({
                 aria-hidden="true"
               />
             </Button>
+            {!readOnly ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={seen ? "Mark as unread" : "Mark as read"}
+                title={seen ? "Mark as unread" : "Mark as read"}
+                onClick={() => onToggleRead(email)}
+              >
+                {seen ? (
+                  <MailOpen className="size-4" aria-hidden="true" />
+                ) : (
+                  <Mail className="size-4" aria-hidden="true" />
+                )}
+              </Button>
+            ) : null}
             <Button
               variant="ghost"
               size="icon"
               aria-label="Reply"
-              title="Reply"
+              aria-keyshortcuts="r"
+              title="Reply (R)"
               onClick={() => onReply(email)}
             >
               <Reply className="size-4" aria-hidden="true" />
@@ -195,21 +249,26 @@ export function MessageView({
               variant="ghost"
               size="icon"
               aria-label="Forward"
-              title="Forward"
+              aria-keyshortcuts="f"
+              title="Forward (F)"
               onClick={() => onForward(email)}
             >
               <Forward className="size-4" aria-hidden="true" />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Delete message"
-              title="Delete"
-              className="hover:bg-danger-soft hover:text-danger"
-              onClick={() => onDelete(email)}
-            >
-              <Trash2 className="size-4" aria-hidden="true" />
-            </Button>
+            {!readOnly ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Delete message"
+                aria-keyshortcuts="#"
+                title="Trash (#)"
+                disabled={isDeleting}
+                className="hover:bg-danger-soft hover:text-danger"
+                onClick={() => onDelete(email)}
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+              </Button>
+            ) : null}
           </div>
         </div>
 
@@ -222,23 +281,24 @@ export function MessageView({
           </div>
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-              <span className="truncate text-sm font-medium text-ink">
-                {fromStr || senderDisplay}
+              <span translate="no" className="truncate text-sm font-medium text-ink">
+                {fromStr || "(unknown)"}
               </span>
               <time
                 dateTime={email.receivedAt}
                 className="shrink-0 text-xs text-ink-subtle tabular-nums"
               >
-                {new Date(email.receivedAt).toLocaleString("ja-JP", {
-                  year: "numeric",
-                  month: "numeric",
-                  day: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
+                {formatFullDateTime(email.receivedAt)}
               </time>
             </div>
-            <div className="truncate text-xs text-ink-muted">To {toStr || "—"}</div>
+            <div translate="no" className="truncate text-xs text-ink-muted">
+              To {toStr || "—"}
+            </div>
+            {ccStr ? (
+              <div translate="no" className="truncate text-xs text-ink-muted">
+                Cc {ccStr}
+              </div>
+            ) : null}
           </div>
         </div>
       </header>

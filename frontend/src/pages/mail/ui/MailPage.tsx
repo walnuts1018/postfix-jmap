@@ -42,6 +42,8 @@ export function MailPage() {
   const accounts = accountsQuery.data ?? [];
   const activeAccountId =
     selectedAccountId && selectedAccountId !== "all" ? selectedAccountId : (accounts[0]?.id ?? "");
+  const activeAccount = accounts.find((a) => a.id === activeAccountId) ?? null;
+  const isReadOnly = activeAccount?.role === "read_only";
 
   const mailboxesQuery = useQuery({
     queryKey: ["mailboxes", activeAccountId],
@@ -102,6 +104,14 @@ export function MailPage() {
     onSuccess: invalidateMail,
   });
 
+  const readMutation = useMutation({
+    mutationFn: (email: JMAPEmail) =>
+      updateEmailKeywords(activeAccountId, email.id, {
+        $seen: !email.keywords["$seen"],
+      }),
+    onSuccess: invalidateMail,
+  });
+
   const deleteMutation = useMutation({
     mutationFn: (email: JMAPEmail) => {
       const trash = mailboxes.find((m) => m.role === "trash");
@@ -130,7 +140,7 @@ export function MailPage() {
     return () => es.close();
   }, [activeAccountId, queryClient]);
 
-  // Keyboard shortcuts: j/k navigate, c compose, # delete.
+  // Keyboard shortcuts: j/k navigate, c compose, r reply, f forward, s star, # trash, Esc back.
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       const target = e.target;
@@ -146,7 +156,9 @@ export function MailPage() {
       if (createOpen || composeOpen || e.metaKey || e.ctrlKey || e.altKey) {
         return;
       }
-      if (e.key === "c") {
+      if (e.key === "Escape" && mobilePanel === "detail") {
+        setMobilePanel("messages");
+      } else if (e.key === "c") {
         e.preventDefault();
         setComposeDefaults({ to: "", subject: "", body: "" });
         setComposeOpen(true);
@@ -162,13 +174,45 @@ export function MailPage() {
         if (prev) {
           setSelectedEmailId(prev.id);
         }
-      } else if (e.key === "#" && detailQuery.data) {
+      } else if (e.key === "r" && detailQuery.data) {
+        e.preventDefault();
+        setComposeDefaults({
+          to: detailQuery.data.from[0]?.email ?? "",
+          subject: detailQuery.data.subject.startsWith("Re:")
+            ? detailQuery.data.subject
+            : `Re: ${detailQuery.data.subject}`,
+          body: "",
+        });
+        setComposeOpen(true);
+      } else if (e.key === "f" && detailQuery.data) {
+        e.preventDefault();
+        setComposeDefaults({
+          to: "",
+          subject: detailQuery.data.subject.startsWith("Fwd:")
+            ? detailQuery.data.subject
+            : `Fwd: ${detailQuery.data.subject}`,
+          body: `\n\n${detailQuery.data.preview}`,
+        });
+        setComposeOpen(true);
+      } else if (e.key === "s" && detailQuery.data) {
+        flagMutation.mutate(detailQuery.data);
+      } else if (e.key === "#" && detailQuery.data && !isReadOnly) {
         deleteMutation.mutate(detailQuery.data);
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [emails, selectedEmailId, detailQuery.data, deleteMutation, createOpen, composeOpen]);
+  }, [
+    emails,
+    selectedEmailId,
+    detailQuery.data,
+    deleteMutation,
+    flagMutation,
+    createOpen,
+    composeOpen,
+    mobilePanel,
+    isReadOnly,
+  ]);
 
   async function handleSelectEmail(email: JMAPEmail) {
     setSelectedEmailId(email.id);
@@ -268,7 +312,9 @@ export function MailPage() {
             <span className="inline-flex size-6 items-center justify-center rounded-md bg-accent-soft text-accent">
               <Mail className="size-3.5" aria-hidden="true" />
             </span>
-            <h1 className="text-sm font-semibold text-ink">walnuts-mail</h1>
+            <h1 translate="no" className="text-sm font-semibold text-ink">
+              walnuts-mail
+            </h1>
           </div>
           <Button
             variant="ghost"
@@ -285,6 +331,7 @@ export function MailPage() {
           <Button
             variant="primary"
             className="w-full"
+            aria-keyshortcuts="c"
             onClick={() => {
               openCompose();
               setMobilePanel("messages");
@@ -382,6 +429,7 @@ export function MailPage() {
             folderName={activeMailbox?.name ?? "Messages"}
             emails={emails}
             isLoading={emailsQuery.isLoading || mailboxesQuery.isLoading}
+            isFetching={emailsQuery.isFetching}
             selectedEmailId={selectedEmailId}
             searchQuery={searchQuery}
             filterMode={filterMode}
@@ -391,6 +439,7 @@ export function MailPage() {
               setSearchQuery("");
               setFilterMode("all");
             }}
+            onRefresh={invalidateMail}
             onSelect={(email) => void handleSelectEmail(email)}
           />
         ) : null}
@@ -421,9 +470,12 @@ export function MailPage() {
             accountId={activeAccountId}
             email={detailQuery.data ?? null}
             isLoading={Boolean(selectedEmailId) && detailQuery.isLoading}
+            isDeleting={deleteMutation.isPending}
+            readOnly={isReadOnly}
             onReply={handleReply}
             onForward={handleForward}
             onToggleFlag={(email) => flagMutation.mutate(email)}
+            onToggleRead={(email) => readMutation.mutate(email)}
             onDelete={(email) => deleteMutation.mutate(email)}
           />
         )}
