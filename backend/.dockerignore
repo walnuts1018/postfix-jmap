@@ -1,0 +1,9 @@
+.git
+.DS_Store
+*.log
+*.test
+*.out
+coverage.txt
+bin
+walnuts-mail
+vendor

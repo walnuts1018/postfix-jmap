@@ -1,0 +1,27 @@
+# Build / test
+.DS_Store
+*.log
+*.test
+*.out
+coverage.txt
+dist/
+build/
+tmp/
+
+# Backend
+backend/bin/
+backend/walnuts-mail
+
+# Frontend
+frontend/node_modules/
+frontend/.output/
+frontend/.tanstack/
+frontend/dist/
+frontend/src/routeTree.gen.ts
+frontend/test-results/
+frontend/playwright-report/
+
+# Local env
+.env
+.env.local
+.env.*.local

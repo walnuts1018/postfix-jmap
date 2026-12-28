@@ -1,0 +1,25 @@
+# syntax=docker/dockerfile:1
+FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS dependencies
+WORKDIR /src
+RUN --mount=type=bind,source=backend/go.mod,target=/src/go.mod \
+    --mount=type=bind,source=backend/go.sum,target=/src/go.sum \
+    --mount=type=cache,id=walnuts-mail-gomod,target=/go/pkg/mod,sharing=locked \
+    go mod download
+
+FROM dependencies AS build
+ARG TARGETOS
+ARG TARGETARCH
+RUN --network=none \
+    --mount=type=bind,source=backend,target=/src,ro \
+    --mount=type=cache,id=walnuts-mail-gomod,target=/go/pkg/mod,sharing=locked \
+    --mount=type=cache,id=walnuts-mail-gobuild-${TARGETOS}-${TARGETARCH},target=/root/.cache/go-build,sharing=locked \
+    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    go build -mod=readonly -trimpath -o /out/walnuts-mail ./cmd/walnuts-mail
+
+FROM gcr.io/distroless/static-debian13:nonroot AS runner
+WORKDIR /
+COPY --link --from=build --chmod=0555 /out/walnuts-mail /walnuts-mail
+COPY --link --chmod=u=rwX,go=rX backend/migrations/ /migrations/
+USER nonroot:nonroot
+ENTRYPOINT ["/walnuts-mail"]
+CMD ["api"]

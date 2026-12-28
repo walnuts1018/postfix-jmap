@@ -1,0 +1,23 @@
+plugins_preset: all
+no_tests: true
+no_back_referencing: true
+struct_tag_casing: snake
+tags:
+  - json
+psql:
+  dsn: ${PSQL_DSN}
+  driver: github.com/jackc/pgx/v5
+  schemas:
+    - public
+  shared_schema: public
+plugins:
+  dbinfo:
+    destination: ./internal/storage/postgres/dbinfo
+  enums:
+    destination: ./internal/storage/postgres/enums
+  models:
+    destination: ./internal/storage/postgres/models
+  factory:
+    destination: ./internal/storage/postgres/factory
+  dberrors:
+    destination: ./internal/storage/postgres/dberrors

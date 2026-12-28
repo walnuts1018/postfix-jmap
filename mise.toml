@@ -1,0 +1,63 @@
+[tools]
+go = "1.27.5"
+golangci-lint = "2.16.0"
+node = "24.21.0"
+pnpm = "12.30.1"
+actionlint = "1.7.11"
+hadolint = "2.14.0"
+
+[tasks."backend:lint"]
+dir = "backend"
+run = "golangci-lint run"
+
+[tasks."backend:test"]
+dir = "backend"
+run = "go test -race ./..."
+
+[tasks."backend:vet"]
+dir = "backend"
+run = "go vet ./..."
+
+[tasks."backend:build"]
+dir = "backend"
+run = "go build -trimpath -o bin/walnuts-mail ./cmd/walnuts-mail"
+
+[tasks."backend:format:check"]
+dir = "backend"
+run = "test -z \"$(gofmt -l .)\""
+
+[tasks."backend:verify"]
+depends = ["backend:format:check", "backend:lint", "backend:vet", "backend:test", "backend:build"]
+
+[tasks."tooling:lint"]
+run = "actionlint"
+
+[tasks."tooling:dockerfile"]
+run = "hadolint Dockerfile.backend Dockerfile.frontend"
+
+[tasks."frontend:install"]
+dir = "frontend"
+run = "pnpm install --frozen-lockfile"
+
+[tasks."frontend:typecheck"]
+dir = "frontend"
+depends = ["frontend:install"]
+run = "pnpm exec tsc --noEmit"
+
+[tasks."frontend:lint"]
+dir = "frontend"
+depends = ["frontend:install"]
+run = "pnpm exec oxlint . && pnpm exec steiger src"
+
+[tasks."frontend:format:check"]
+dir = "frontend"
+depends = ["frontend:install"]
+run = "pnpm exec oxfmt --check ."
+
+[tasks."frontend:build"]
+dir = "frontend"
+depends = ["frontend:install"]
+run = "pnpm run build"
+
+[tasks."verify"]
+depends = ["backend:verify", "tooling:lint", "tooling:dockerfile", "frontend:typecheck", "frontend:lint", "frontend:format:check", "frontend:build"]

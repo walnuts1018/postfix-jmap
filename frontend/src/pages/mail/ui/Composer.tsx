@@ -1,0 +1,274 @@
+import { useMutation } from "@tanstack/react-query";
+import { Paperclip, Send, X } from "lucide-react";
+import { type DragEvent, type FormEvent, useEffect, useId, useState } from "react";
+
+import { type JMAPMailbox, type MailAccount, saveDraft, sendEmail, uploadBlob } from "#/shared/api";
+import { formatBytes } from "#/shared/lib";
+import { Button, Dialog, Input } from "#/shared/ui";
+
+interface UploadedAttachment {
+  blobId: string;
+  name: string;
+  type: string;
+  size: number;
+}
+
+export interface ComposerProps {
+  open: boolean;
+  accounts: MailAccount[];
+  defaultAccountId: string;
+  mailboxes: JMAPMailbox[];
+  initialTo?: string;
+  initialSubject?: string;
+  initialBody?: string;
+  onClose: () => void;
+  onSent: () => void;
+}
+
+export function Composer({
+  open,
+  accounts,
+  defaultAccountId,
+  mailboxes,
+  initialTo = "",
+  initialSubject = "",
+  initialBody = "",
+  onClose,
+  onSent,
+}: ComposerProps) {
+  const [fromAccountId, setFromAccountId] = useState(defaultAccountId);
+  const [to, setTo] = useState(initialTo);
+  const [subject, setSubject] = useState(initialSubject);
+  const [body, setBody] = useState(initialBody);
+  const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [draftStatus, setDraftStatus] = useState<string>("");
+
+  const fromId = useId();
+  const toId = useId();
+  const subjId = useId();
+  const bodyId = useId();
+
+  const activeAccount = accounts.find((a) => a.id === fromAccountId) ?? accounts[0];
+  const draftMailbox = mailboxes.find((m) => m.role === "drafts");
+  const sentMailbox = mailboxes.find((m) => m.role === "sent");
+
+  // Debounced draft autosave (3s) when body or subject is edited.
+  useEffect(() => {
+    if (!open || !activeAccount || !draftMailbox) {
+      return;
+    }
+    if (!to.trim() && !subject.trim() && !body.trim()) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void saveDraft({
+        accountId: activeAccount.id,
+        fromAddress: activeAccount.address,
+        fromName: activeAccount.displayName,
+        to: to
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+        subject: subject.trim(),
+        textBody: body,
+        draftMailboxId: draftMailbox.id,
+      })
+        .then(() => setDraftStatus("Draft saved"))
+        .catch(() => setDraftStatus(""));
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [open, activeAccount, draftMailbox, to, subject, body]);
+
+  const sendMutation = useMutation({
+    mutationFn: async () => {
+      if (!activeAccount || !draftMailbox || !sentMailbox) {
+        throw new Error("Account mailboxes are not ready");
+      }
+      const recipients = to
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (recipients.length === 0) {
+        throw new Error("Add at least one recipient");
+      }
+      await sendEmail({
+        accountId: activeAccount.id,
+        fromAddress: activeAccount.address,
+        fromName: activeAccount.displayName,
+        to: recipients,
+        subject: subject.trim(),
+        textBody: body,
+        draftMailboxId: draftMailbox.id,
+        sentMailboxId: sentMailbox.id,
+        attachments,
+      });
+    },
+    onSuccess: () => {
+      setTo("");
+      setSubject("");
+      setBody("");
+      setAttachments([]);
+      setError(null);
+      setDraftStatus("");
+      onSent();
+      onClose();
+    },
+    onError: (err: Error) => {
+      setError(err.message);
+    },
+  });
+
+  async function handleFiles(files: FileList | null) {
+    if (!files || !activeAccount) {
+      return;
+    }
+    setError(null);
+    for (const file of Array.from(files)) {
+      try {
+        const uploaded = await uploadBlob(activeAccount.id, file);
+        setAttachments((prev) => [
+          ...prev,
+          { blobId: uploaded.blobId, name: file.name, type: uploaded.type, size: uploaded.size },
+        ]);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Upload failed");
+      }
+    }
+  }
+
+  function handleDrop(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    void handleFiles(e.dataTransfer.files);
+  }
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    sendMutation.mutate();
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} title="Compose" className="max-w-2xl">
+      <div onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}>
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <div>
+            <label htmlFor={fromId} className="mb-1 block text-xs font-medium text-ink-muted">
+              From
+            </label>
+            <select
+              id={fromId}
+              value={fromAccountId}
+              onChange={(e) => setFromAccountId(e.target.value)}
+              className="h-9 w-full rounded-md border border-border bg-surface px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent"
+            >
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.displayName ? `${a.displayName} <${a.address}>` : a.address}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor={toId} className="mb-1 block text-xs font-medium text-ink-muted">
+              To
+            </label>
+            <Input
+              id={toId}
+              type="text"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+              placeholder="recipient@example.com"
+              autoFocus
+              required
+            />
+          </div>
+
+          <div>
+            <label htmlFor={subjId} className="mb-1 block text-xs font-medium text-ink-muted">
+              Subject
+            </label>
+            <Input
+              id={subjId}
+              type="text"
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              placeholder="Subject"
+            />
+          </div>
+
+          <div>
+            <label htmlFor={bodyId} className="mb-1 block text-xs font-medium text-ink-muted">
+              Message
+            </label>
+            <textarea
+              id={bodyId}
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              rows={10}
+              className="w-full rounded-md border border-border bg-surface p-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent"
+            />
+          </div>
+
+          {attachments.length > 0 ? (
+            <ul className="flex flex-wrap gap-2">
+              {attachments.map((att) => (
+                <li
+                  key={att.blobId}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-muted px-2.5 py-1 text-xs"
+                >
+                  <span className="max-w-40 truncate">{att.name}</span>
+                  <span className="text-ink-subtle tabular-nums">{formatBytes(att.size)}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${att.name}`}
+                    onClick={() =>
+                      setAttachments((prev) => prev.filter((item) => item.blobId !== att.blobId))
+                    }
+                    className="text-ink-subtle hover:text-ink"
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+
+          {error ? (
+            <p role="alert" className="text-xs text-danger">
+              {error}
+            </p>
+          ) : null}
+
+          <div className="flex items-center justify-between pt-2">
+            <div className="flex items-center gap-3">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors duration-150 hover:bg-surface-muted">
+                <Paperclip className="size-3.5" aria-hidden="true" />
+                Attach
+                <input
+                  type="file"
+                  multiple
+                  className="sr-only"
+                  onChange={(e) => void handleFiles(e.target.files)}
+                />
+              </label>
+              <span aria-live="polite" className="text-xs text-ink-subtle">
+                {draftStatus}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Button variant="secondary" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" disabled={sendMutation.isPending}>
+                <Send className="size-3.5" aria-hidden="true" />
+                {sendMutation.isPending ? "Sending..." : "Send"}
+              </Button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </Dialog>
+  );
+}

@@ -1,0 +1,47 @@
+# syntax=docker/dockerfile:1
+
+FROM ghcr.io/jdx/mise:2026.9.12 AS mise
+
+FROM docker.io/node:24.21.0-trixie-slim AS base
+WORKDIR /app
+ARG TARGETARCH
+
+COPY --from=mise /usr/local/bin/mise /usr/local/bin/mise
+
+RUN rm -f /etc/apt/apt.conf.d/docker-clean \
+    && echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' > /etc/apt/apt.conf.d/keep-cache
+RUN --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates libatomic1
+
+RUN --mount=type=bind,source=mise.toml,target=/app/mise.toml,ro \
+    --mount=type=cache,id=walnuts-mail-mise-downloads-${TARGETARCH},target=/root/.local/share/mise/downloads,sharing=locked \
+    --mount=type=cache,id=walnuts-mail-mise-cache-${TARGETARCH},target=/root/.local/share/mise/cache,sharing=locked \
+    mise install -y pnpm \
+    && ln -sf "$(mise which pnpm)" /usr/local/bin/pnpm \
+    && printf '%s\n' 'store-dir=/pnpm/store' > /root/.npmrc
+
+FROM base AS deps
+WORKDIR /app
+RUN --mount=type=bind,source=frontend/package.json,target=package.json,ro \
+    --mount=type=bind,source=frontend/pnpm-lock.yaml,target=pnpm-lock.yaml,ro \
+    --mount=type=bind,source=frontend/pnpm-workspace.yaml,target=pnpm-workspace.yaml,ro \
+    --mount=type=cache,id=walnuts-mail-frontend-pnpm,target=/pnpm/store,sharing=locked \
+    pnpm install --frozen-lockfile --prefer-offline
+
+FROM base AS builder
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=deps /app/node_modules ./node_modules
+COPY frontend/ ./
+RUN pnpm run build
+
+FROM gcr.io/distroless/nodejs24-debian13:nonroot AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --link --from=builder --chown=nonroot:nonroot /app/.output ./
+USER nonroot:nonroot
+EXPOSE 3000
+ENTRYPOINT ["/nodejs/bin/node"]
+CMD ["/app/server/index.mjs"]
