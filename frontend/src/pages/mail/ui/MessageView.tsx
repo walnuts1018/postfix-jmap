@@ -23,6 +23,8 @@ import {
 } from "#/shared/lib";
 import { Button, Dialog } from "#/shared/ui";
 
+import { ThreadConversation } from "./ThreadConversation.tsx";
+
 export interface MessageViewProps {
   accountId: string;
   mailboxChoices: Array<{ id: string; name: string }>;
@@ -464,6 +466,8 @@ export function MessageView({
           </div>
         </div>
       </header>
+
+      <ThreadConversation accountId={accountId} email={email} />
 
       {sanitized?.hasBlockedImages ? (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-accent-soft/60 px-6 py-2">

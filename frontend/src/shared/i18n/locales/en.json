@@ -112,6 +112,8 @@
     "newMessage": "New message",
     "moveToFolder": "Move to folder",
     "deletePermanently": "Delete permanently",
+    "conversation": "Conversation",
+    "loadingConversationMessage": "Loading message…",
     "previousImage": "Previous image",
     "nextImage": "Next image"
   },

@@ -7,6 +7,7 @@ export {
   downloadBlobUrl,
   type EmailQueryFilter,
   getEmailDetail,
+  getThreadMessages,
   getSession,
   listAccountGrants,
   listAccounts,

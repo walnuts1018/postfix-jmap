@@ -112,6 +112,8 @@
     "newMessage": "新着メール",
     "moveToFolder": "フォルダへ移動",
     "deletePermanently": "完全に削除",
+    "conversation": "スレッド",
+    "loadingConversationMessage": "メッセージを読み込んでいます…",
     "previousImage": "前の画像",
     "nextImage": "次の画像"
   },

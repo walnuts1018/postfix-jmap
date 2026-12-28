@@ -309,6 +309,51 @@ export async function getEmailDetail(
   return isJmapEmail(list[0]) ? list[0] : null;
 }
 
+export async function getThreadMessages(accountId: string, threadId: string): Promise<JMAPEmail[]> {
+  const threadResponse = await callJmap([["Thread/get", { accountId, ids: [threadId] }, "t0"]]);
+  const threads = threadResponse.methodResponses.find(
+    ([name, , callId]) => name === "Thread/get" && callId === "t0",
+  )?.[1]["list"];
+  const thread = Array.isArray(threads) ? threads[0] : undefined;
+  const allIds =
+    isRecord(thread) && Array.isArray(thread.emailIds)
+      ? thread.emailIds.filter((id): id is string => typeof id === "string")
+      : [];
+  const ids = allIds.slice(-50);
+  if (ids.length === 0) return [];
+
+  const response = await callJmap([
+    [
+      "Email/get",
+      {
+        accountId,
+        ids,
+        properties: [
+          "id",
+          "blobId",
+          "threadId",
+          "mailboxIds",
+          "keywords",
+          "size",
+          "receivedAt",
+          "sentAt",
+          "from",
+          "to",
+          "cc",
+          "subject",
+          "preview",
+          "hasAttachment",
+        ],
+      },
+      "e0",
+    ],
+  ]);
+  const messages = response.methodResponses.find(
+    ([name, , callId]) => name === "Email/get" && callId === "e0",
+  )?.[1]["list"];
+  return Array.isArray(messages) ? messages.filter(isJmapEmail) : [];
+}
+
 export async function updateEmailKeywords(
   accountId: string,
   emailId: string,
