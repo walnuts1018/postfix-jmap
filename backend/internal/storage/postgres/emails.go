@@ -284,30 +284,52 @@ func (db *DB) QueryEmails(
 	q.Apply(sm.OrderBy(models.Emails.Columns.ID).Desc())
 
 	if collapseThreads {
-		// Fetch matching rows in sort order and collapse by thread_id.
-		allRows, err := q.All(ctx, db.bobDB)
+		query, args, err := q.Build(ctx)
 		if err != nil {
-			return EmailQueryResult{}, fmt.Errorf("query emails (collapsed): %w", err)
+			return EmailQueryResult{}, err
 		}
-		seen := make(map[uuid.UUID]struct{}, len(allRows))
-		collapsed := make([]string, 0, len(allRows))
-		for _, r := range allRows {
-			if _, dup := seen[r.ThreadID]; dup {
-				continue
+		query = strings.TrimSuffix(strings.TrimSpace(query), ";")
+		order := make([]string, 0, len(sorts)+1)
+		columns := map[string]string{"receivedAt": "received_at", "sentAt": "sent_at", "size": "size_bytes", "subject": "subject", "from": "from_addr", "to": "to_addr"}
+		for _, sort := range sorts {
+			if column, ok := columns[sort.Property]; ok {
+				direction := " DESC"
+				if sort.IsAscending {
+					direction = " ASC"
+				}
+				order = append(order, "q."+column+direction)
 			}
-			seen[r.ThreadID] = struct{}{}
-			collapsed = append(collapsed, r.ID.String())
 		}
+		order = append(order, "q.id DESC")
+		orderSQL := strings.Join(order, ", ")
+		ranked := "SELECT q.*, row_number() OVER (PARTITION BY q.thread_id ORDER BY " + orderSQL + ") AS rn FROM (" + query + ") q"
 		var totalPtr *int
 		if calculateTotal {
-			total := len(collapsed)
+			var total int
+			if err := db.pool.QueryRow(ctx, "SELECT count(DISTINCT thread_id) FROM ("+query+") q", args...).Scan(&total); err != nil {
+				return EmailQueryResult{}, err
+			}
 			totalPtr = &total
 		}
-		if position >= len(collapsed) {
-			return EmailQueryResult{IDs: []string{}, Position: position, Total: totalPtr}, nil
+		args = append(args, limit, position)
+		statement := fmt.Sprintf("SELECT q.id FROM (%s) q WHERE q.rn = 1 ORDER BY %s LIMIT $%d OFFSET $%d", ranked, orderSQL, len(args)-1, len(args))
+		rows, err := db.pool.Query(ctx, statement, args...)
+		if err != nil {
+			return EmailQueryResult{}, err
 		}
-		end := min(position+limit, len(collapsed))
-		return EmailQueryResult{IDs: collapsed[position:end], Position: position, Total: totalPtr}, nil
+		defer rows.Close()
+		ids := make([]string, 0, limit)
+		for rows.Next() {
+			var id uuid.UUID
+			if err := rows.Scan(&id); err != nil {
+				return EmailQueryResult{}, err
+			}
+			ids = append(ids, id.String())
+		}
+		if err := rows.Err(); err != nil {
+			return EmailQueryResult{}, err
+		}
+		return EmailQueryResult{IDs: ids, Position: position, Total: totalPtr}, nil
 	}
 
 	var totalPtr *int
