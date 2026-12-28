@@ -2,7 +2,7 @@ import { Inbox, Mail, Paperclip, RefreshCw, Search, Star, Trash2, X } from "luci
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { JMAPEmail } from "#/shared/api";
+import type { JMAPEmail, JMAPMailbox } from "#/shared/api";
 
 import { cn, formatRelativeDate } from "#/shared/lib";
 import { Button, Input } from "#/shared/ui";
@@ -12,6 +12,8 @@ export type ListFilterMode = "all" | "unread" | "flagged" | "attachment";
 export interface ThreadListProps {
   folderName: string;
   emails: JMAPEmail[];
+  mailboxes: JMAPMailbox[];
+  activeMailboxId: string | null;
   selectedEmailIds: Set<string>;
   readOnly: boolean;
   isTrash: boolean;
@@ -32,6 +34,7 @@ export interface ThreadListProps {
   onToggleSelectVisible: () => void;
   onBulkMarkRead: () => void;
   onBulkDelete: () => void;
+  onBulkMove: (mailboxId: string) => void;
 }
 
 const FILTER_OPTIONS: ListFilterMode[] = ["all", "unread", "flagged", "attachment"];
@@ -39,6 +42,8 @@ const FILTER_OPTIONS: ListFilterMode[] = ["all", "unread", "flagged", "attachmen
 export function ThreadList({
   folderName,
   emails,
+  mailboxes,
+  activeMailboxId,
   selectedEmailIds,
   readOnly,
   isTrash,
@@ -59,6 +64,7 @@ export function ThreadList({
   onToggleSelectVisible,
   onBulkMarkRead,
   onBulkDelete,
+  onBulkMove,
 }: ThreadListProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? i18n.language;
@@ -174,6 +180,26 @@ export function ThreadList({
                 <Mail className="size-3.5" aria-hidden="true" />
                 {t("mail.markSelectedRead")}
               </Button>
+              <label className="sr-only" htmlFor="bulk-move-mailbox">
+                {t("mail.moveSelectedToFolder")}
+              </label>
+              <select
+                id="bulk-move-mailbox"
+                defaultValue=""
+                onChange={(event) => {
+                  if (event.currentTarget.value) onBulkMove(event.currentTarget.value);
+                }}
+                className="min-h-8 rounded-md border border-border bg-surface px-2 text-xs text-ink focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                <option value="">{t("mail.moveSelectedToFolder")}</option>
+                {mailboxes
+                  .filter((mailbox) => mailbox.id !== activeMailboxId)
+                  .map((mailbox) => (
+                    <option key={mailbox.id} value={mailbox.id}>
+                      {mailbox.name}
+                    </option>
+                  ))}
+              </select>
               <Button variant="secondary" size="sm" onClick={onBulkDelete}>
                 <Trash2 className="size-3.5" aria-hidden="true" />
                 {t(isTrash ? "mail.deletePermanently" : "mail.moveSelectedToTrash")}

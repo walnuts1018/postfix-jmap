@@ -338,6 +338,16 @@ export function MailPage() {
     },
   });
 
+  const bulkMoveMutation = useMutation({
+    mutationFn: (mailboxId: string) =>
+      moveEmailsToMailbox(activeAccountId, [...selectedEmailIds], mailboxId),
+    onSuccess: () => {
+      setSelectedEmailIds(new Set());
+      setSelectedEmailId(null);
+      invalidateMail();
+    },
+  });
+
   // Subscribe to SSE StateChange events via BFF proxy for realtime updates.
   useEffect(() => {
     if (!activeAccountId) {
@@ -739,6 +749,8 @@ export function MailPage() {
           <ThreadList
             folderName={activeMailboxLabel ?? t("mail.messages")}
             emails={emails}
+            mailboxes={mailboxes}
+            activeMailboxId={activeMailbox?.id ?? null}
             selectedEmailIds={selectedEmailIds}
             readOnly={isReadOnly}
             isTrash={activeMailbox?.role === "trash"}
@@ -778,6 +790,7 @@ export function MailPage() {
             }
             onBulkMarkRead={() => bulkMarkReadMutation.mutate()}
             onBulkDelete={() => bulkDeleteMutation.mutate()}
+            onBulkMove={(mailboxId) => bulkMoveMutation.mutate(mailboxId)}
           />
         ) : null}
       </div>
