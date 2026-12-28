@@ -208,8 +208,8 @@ func (db *DB) UpsertGrant(ctx context.Context, accountID, zitadelSub string, rol
 			Role:       omit.From(string(role)),
 		},
 		im.OnConflict(
-			models.AccountGrants.Columns.AccountID,
-			models.AccountGrants.Columns.ZitadelSub,
+			models.AccountGrants.Columns.AccountID.Name(),
+			models.AccountGrants.Columns.ZitadelSub.Name(),
 		).DoUpdate(
 			im.SetExcluded(models.AccountGrants.Columns.Role.Name()),
 		),

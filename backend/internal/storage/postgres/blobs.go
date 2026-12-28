@@ -25,7 +25,7 @@ func RegisterBlobTx(ctx context.Context, exec bob.Executor, accountID string, sh
 			ContentType: omit.From(contentType),
 			SizeBytes:   omit.From(sizeBytes),
 		},
-		im.OnConflict(models.Blobs.Columns.Sha256).DoNothing(),
+		im.OnConflict(models.Blobs.Columns.Sha256.Name()).DoNothing(),
 	).Exec(ctx, exec); err != nil {
 		return "", err
 	}
@@ -47,7 +47,7 @@ func (db *DB) RegisterBlobMeta(ctx context.Context, sha256Digest string, content
 			ContentType: omit.From(contentType),
 			SizeBytes:   omit.From(sizeBytes),
 		},
-		im.OnConflict(models.Blobs.Columns.Sha256).DoNothing(),
+		im.OnConflict(models.Blobs.Columns.Sha256.Name()).DoNothing(),
 	).Exec(ctx, db.bobDB)
 	return err
 }

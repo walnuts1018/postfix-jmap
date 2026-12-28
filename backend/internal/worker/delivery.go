@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"time"
 
@@ -94,7 +95,7 @@ func (w *DeliveryWorker) handleMessage(ctx context.Context, msg amqp.Delivery) {
 		return
 	}
 
-	if err := smtp.SendMail(w.relayAddr, nil, sub.EnvelopeFrom, sub.EnvelopeTo, bytes.NewReader(raw)); err != nil {
+	if err := sendPlainRelay(w.relayAddr, sub.EnvelopeFrom, sub.EnvelopeTo, raw); err != nil {
 		w.handleFailure(ctx, msg, sub, attempt, fmt.Errorf("smtp relay to %s: %w", w.relayAddr, err))
 		return
 	}
@@ -135,6 +136,35 @@ func (w *DeliveryWorker) handleFailure(ctx context.Context, msg amqp.Delivery, s
 		w.metrics.OutboundDelivery.Add(ctx, 1, metric.WithAttributes(attribute.String("status", "failed")))
 	}
 	_ = msg.Ack(false)
+}
+
+func sendPlainRelay(addr, from string, to []string, msg []byte) error {
+	c, err := smtp.Dial(addr)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = c.Close() }()
+
+	if err := c.Mail(from, nil); err != nil {
+		return err
+	}
+	for _, rcpt := range to {
+		if err := c.Rcpt(rcpt, nil); err != nil {
+			return err
+		}
+	}
+	wc, err := c.Data()
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(wc, bytes.NewReader(msg)); err != nil {
+		_ = wc.Close()
+		return err
+	}
+	if err := wc.Close(); err != nil {
+		return err
+	}
+	return c.Quit()
 }
 
 func (w *DeliveryWorker) insertDSN(ctx context.Context, sub domain.EmailSubmission, reason string) {

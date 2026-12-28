@@ -119,7 +119,10 @@ func InsertEmailTx(ctx context.Context, exec bob.Executor, p InsertEmailParams) 
 				EmailID:   omit.From(emailModel.ID),
 				MailboxID: omit.From(mbUUID),
 			},
-			im.OnConflict().DoNothing(),
+			im.OnConflict(
+				models.EmailMailboxes.Columns.EmailID.Name(),
+				models.EmailMailboxes.Columns.MailboxID.Name(),
+			).DoNothing(),
 		).Exec(ctx, exec); err != nil {
 			return "", fmt.Errorf("link email mailbox: %w", err)
 		}
@@ -375,7 +378,10 @@ func UpdateEmailMailboxesAndKeywordsTx(ctx context.Context, exec bob.Executor, a
 					EmailID:   omit.From(emailUUID),
 					MailboxID: omit.From(mbUUID),
 				},
-				im.OnConflict().DoNothing(),
+				im.OnConflict(
+					models.EmailMailboxes.Columns.EmailID.Name(),
+					models.EmailMailboxes.Columns.MailboxID.Name(),
+				).DoNothing(),
 			).Exec(ctx, exec); err != nil {
 				return err
 			}
