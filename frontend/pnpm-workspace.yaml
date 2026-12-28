@@ -2,10 +2,6 @@ allowBuilds:
   esbuild: true
 minimumReleaseAge: 10080 # 7days
 minimumReleaseAgeExclude:
-  # Markuplint's pinned JSX parser and React specification resolve these exact TypeScript ESLint packages.
-  - "@typescript-eslint/scope-manager@8.77.0"
-  - "@typescript-eslint/types@8.77.0"
-  - "@typescript-eslint/visitor-keys@8.77.0"
   # ESLint and its table formatter resolve these schema validators; the equality helper is their shared dependency.
   - "ajv@6.15.1"
   - "ajv@8.21.0"
