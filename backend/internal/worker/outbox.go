@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -36,6 +37,9 @@ func NewOutboxPoller(db *postgres.DB, ch *amqp.Channel, period time.Duration, me
 
 // Run polls outbox_events until ctx is cancelled.
 func (p *OutboxPoller) Run(ctx context.Context) error {
+	if err := p.ch.Confirm(false); err != nil {
+		return err
+	}
 	ticker := time.NewTicker(p.period)
 	defer ticker.Stop()
 
@@ -52,7 +56,26 @@ func (p *OutboxPoller) Run(ctx context.Context) error {
 }
 
 func (p *OutboxPoller) flushOnce(ctx context.Context) error {
-	events, err := p.db.FetchUnpublishedOutbox(ctx, 100)
+	tx, err := p.db.Pool().Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	rows, err := tx.Query(ctx, `SELECT id, topic, payload, created_at FROM outbox_events WHERE published_at IS NULL ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED`)
+	if err != nil {
+		return err
+	}
+	var events []postgres.OutboxEvent
+	for rows.Next() {
+		var evt postgres.OutboxEvent
+		if err := rows.Scan(&evt.ID, &evt.Topic, &evt.Payload, &evt.CreatedAt); err != nil {
+			rows.Close()
+			return err
+		}
+		events = append(events, evt)
+	}
+	err = rows.Err()
+	rows.Close()
 	if err != nil {
 		return err
 	}
@@ -84,7 +107,7 @@ func (p *OutboxPoller) flushOnce(ctx context.Context) error {
 			continue
 		}
 
-		err := p.ch.PublishWithContext(ctx, exchange, routingKey, false, false, amqp.Publishing{
+		confirmation, err := p.ch.PublishWithDeferredConfirmWithContext(ctx, exchange, routingKey, false, false, amqp.Publishing{
 			ContentType:  "application/json",
 			DeliveryMode: amqp.Persistent,
 			Timestamp:    evt.CreatedAt,
@@ -94,8 +117,19 @@ func (p *OutboxPoller) flushOnce(ctx context.Context) error {
 			slog.Error("publish outbox event failed", "id", evt.ID, "topic", evt.Topic, "err", err)
 			break
 		}
+		confirmed, err := confirmation.WaitContext(ctx)
+		if err != nil {
+			return err
+		}
+		if !confirmed {
+			return fmt.Errorf("outbox event %d was not confirmed", evt.ID)
+		}
 		publishedIDs = append(publishedIDs, evt.ID)
 	}
-
-	return p.db.MarkOutboxPublished(ctx, publishedIDs)
+	if len(publishedIDs) != 0 {
+		if _, err := tx.Exec(ctx, `UPDATE outbox_events SET published_at = now() WHERE id = ANY($1)`, publishedIDs); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
