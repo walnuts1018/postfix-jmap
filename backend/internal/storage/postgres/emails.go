@@ -11,12 +11,16 @@ import (
 	"github.com/aarondl/opt/omitnull"
 	"github.com/gofrs/uuid/v5"
 	"github.com/stephenafamo/bob"
+	"github.com/stephenafamo/bob/clause"
 	"github.com/stephenafamo/bob/dialect/psql"
+	"github.com/stephenafamo/bob/dialect/psql/fm"
 	"github.com/stephenafamo/bob/dialect/psql/im"
 	"github.com/stephenafamo/bob/dialect/psql/sm"
 	"github.com/stephenafamo/bob/dialect/psql/um"
+	"github.com/stephenafamo/bob/dialect/psql/wm"
 	"github.com/stephenafamo/bob/types"
 	"github.com/stephenafamo/bob/types/pgtypes"
+	"github.com/stephenafamo/scan"
 
 	"github.com/walnuts1018/postfix-jmap/internal/domain"
 	"github.com/walnuts1018/postfix-jmap/internal/storage/postgres/models"
@@ -284,50 +288,49 @@ func (db *DB) QueryEmails(
 	q.Apply(sm.OrderBy(models.Emails.Columns.ID).Desc())
 
 	if collapseThreads {
-		query, args, err := q.Build(ctx)
-		if err != nil {
-			return EmailQueryResult{}, err
-		}
-		query = strings.TrimSuffix(strings.TrimSpace(query), ";")
-		order := make([]string, 0, len(sorts)+1)
+		window := []bob.Mod[*clause.Window]{wm.PartitionBy(models.Emails.Columns.ThreadID)}
 		columns := map[string]string{"receivedAt": "received_at", "sentAt": "sent_at", "size": "size_bytes", "subject": "subject", "from": "from_addr", "to": "to_addr"}
 		for _, sort := range sorts {
-			if column, ok := columns[sort.Property]; ok {
-				direction := " DESC"
+			if col := emailSortColumn(sort.Property); col != nil {
 				if sort.IsAscending {
-					direction = " ASC"
+					window = append(window, wm.OrderBy(col).Asc())
+				} else {
+					window = append(window, wm.OrderBy(col).Desc())
 				}
-				order = append(order, "q."+column+direction)
 			}
 		}
-		order = append(order, "q.id DESC")
-		orderSQL := strings.Join(order, ", ")
-		ranked := "SELECT q.*, row_number() OVER (PARTITION BY q.thread_id ORDER BY " + orderSQL + ") AS rn FROM (" + query + ") q"
+		window = append(window, wm.OrderBy(models.Emails.Columns.ID).Desc())
+		q.Apply(sm.Columns(models.Emails.Columns.ID, models.Emails.Columns.ThreadID, models.Emails.Columns.ReceivedAt, models.Emails.Columns.SentAt, models.Emails.Columns.SizeBytes, models.Emails.Columns.Subject, models.Emails.Columns.FromAddr, models.Emails.Columns.ToAddr, psql.F("row_number")(fm.Over(window...)).As("rn")))
+		outer := psql.Select(sm.Columns(psql.Quote("ranked", "id")), sm.From(q.BaseQuery).As("ranked"), sm.Where(psql.Quote("ranked", "rn").EQ(psql.Arg(1))))
+		for _, sort := range sorts {
+			if column, ok := columns[sort.Property]; ok {
+				if sort.IsAscending {
+					outer.Apply(sm.OrderBy(psql.Quote("ranked", column)).Asc())
+				} else {
+					outer.Apply(sm.OrderBy(psql.Quote("ranked", column)).Desc())
+				}
+			}
+		}
+		outer.Apply(sm.OrderBy(psql.Quote("ranked", "id")).Desc(), sm.Limit(int64(limit)), sm.Offset(int64(position)))
 		var totalPtr *int
 		if calculateTotal {
-			var total int
-			if err := db.pool.QueryRow(ctx, "SELECT count(DISTINCT thread_id) FROM ("+query+") q", args...).Scan(&total); err != nil {
+			count := psql.Select(sm.Columns(psql.F("count", models.Emails.Columns.ThreadID)(fm.Distinct())), sm.From(models.Emails.Name()), sm.Where(models.Emails.Columns.AccountID.EQ(psql.Arg(acctUUID))), sm.Where(models.Emails.Columns.DeletedModseq.IsNull()))
+			if filterExpr != nil {
+				count.Apply(sm.Where(filterExpr))
+			}
+			total, err := bob.One(ctx, db.bobDB, count, scan.SingleColumnMapper[int])
+			if err != nil {
 				return EmailQueryResult{}, err
 			}
 			totalPtr = &total
 		}
-		args = append(args, limit, position)
-		statement := fmt.Sprintf("SELECT q.id FROM (%s) q WHERE q.rn = 1 ORDER BY %s LIMIT $%d OFFSET $%d", ranked, orderSQL, len(args)-1, len(args))
-		rows, err := db.pool.Query(ctx, statement, args...)
+		values, err := bob.All(ctx, db.bobDB, outer, scan.SingleColumnMapper[uuid.UUID])
 		if err != nil {
 			return EmailQueryResult{}, err
 		}
-		defer rows.Close()
-		ids := make([]string, 0, limit)
-		for rows.Next() {
-			var id uuid.UUID
-			if err := rows.Scan(&id); err != nil {
-				return EmailQueryResult{}, err
-			}
+		ids := make([]string, 0, len(values))
+		for _, id := range values {
 			ids = append(ids, id.String())
-		}
-		if err := rows.Err(); err != nil {
-			return EmailQueryResult{}, err
 		}
 		return EmailQueryResult{IDs: ids, Position: position, Total: totalPtr}, nil
 	}

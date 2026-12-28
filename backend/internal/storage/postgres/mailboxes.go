@@ -7,7 +7,9 @@ import (
 	"github.com/gofrs/uuid/v5"
 	"github.com/stephenafamo/bob"
 	"github.com/stephenafamo/bob/dialect/psql"
+	"github.com/stephenafamo/bob/dialect/psql/fm"
 	"github.com/stephenafamo/bob/dialect/psql/sm"
+	"github.com/stephenafamo/scan"
 
 	"github.com/walnuts1018/postfix-jmap/internal/domain"
 	"github.com/walnuts1018/postfix-jmap/internal/storage/postgres/models"
@@ -45,25 +47,31 @@ func (db *DB) ListMailboxes(ctx context.Context, accountID string, ids []string)
 		return nil, err
 	}
 
-	type counts struct{ totalEmails, unreadEmails, totalThreads, unreadThreads int }
-	stats := make(map[uuid.UUID]counts, len(mbs))
-	rows, err := db.pool.Query(ctx, `SELECT em.mailbox_id, COUNT(*), COUNT(*) FILTER (WHERE NOT ('$seen' = ANY(e.keywords))), COUNT(DISTINCT e.thread_id), COUNT(DISTINCT e.thread_id) FILTER (WHERE NOT ('$seen' = ANY(e.keywords))) FROM email_mailboxes em JOIN emails e ON e.id = em.email_id WHERE e.account_id = $1 AND e.deleted_modseq IS NULL GROUP BY em.mailbox_id`, acctUUID)
+	type counts struct {
+		MailboxID     uuid.UUID `db:"mailbox_id"`
+		TotalEmails   int       `db:"total_emails"`
+		UnreadEmails  int       `db:"unread_emails"`
+		TotalThreads  int       `db:"total_threads"`
+		UnreadThreads int       `db:"unread_threads"`
+	}
+	em := models.EmailMailboxes.Columns
+	e := models.Emails.Columns
+	unread := psql.Not(psql.Arg("$seen").EQ(psql.Any(e.Keywords)))
+	query := psql.Select(
+		sm.Columns(em.MailboxID, psql.F("count", e.ID)(fm.As("total_emails")), psql.F("count", e.ID)(fm.Filter(unread), fm.As("unread_emails")), psql.F("count", e.ThreadID)(fm.Distinct(), fm.As("total_threads")), psql.F("count", e.ThreadID)(fm.Distinct(), fm.Filter(unread), fm.As("unread_threads"))),
+		sm.From(models.EmailMailboxes.Name()),
+		sm.InnerJoin(models.Emails.Name()).On(em.EmailID.EQ(e.ID)),
+		sm.Where(e.AccountID.EQ(psql.Arg(acctUUID))),
+		sm.Where(e.DeletedModseq.IsNull()),
+		sm.GroupBy(em.MailboxID),
+	)
+	rows, err := bob.All(ctx, db.bobDB, query, scan.StructMapper[counts]())
 	if err != nil {
 		return nil, err
 	}
-	for rows.Next() {
-		var id uuid.UUID
-		var c counts
-		if err := rows.Scan(&id, &c.totalEmails, &c.unreadEmails, &c.totalThreads, &c.unreadThreads); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		stats[id] = c
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		return nil, err
+	stats := make(map[uuid.UUID]counts, len(rows))
+	for _, row := range rows {
+		stats[row.MailboxID] = row
 	}
 
 	out := make([]domain.Mailbox, 0, len(mbs))
@@ -89,10 +97,10 @@ func (db *DB) ListMailboxes(ctx context.Context, accountID string, ids []string)
 			Name:          m.Name,
 			Role:          role,
 			SortOrder:     int(m.SortOrder),
-			TotalEmails:   c.totalEmails,
-			UnreadEmails:  c.unreadEmails,
-			TotalThreads:  c.totalThreads,
-			UnreadThreads: c.unreadThreads,
+			TotalEmails:   c.TotalEmails,
+			UnreadEmails:  c.UnreadEmails,
+			TotalThreads:  c.TotalThreads,
+			UnreadThreads: c.UnreadThreads,
 			CreatedModseq: m.CreatedModseq,
 			UpdatedModseq: m.UpdatedModseq,
 			DeletedModseq: dMod,

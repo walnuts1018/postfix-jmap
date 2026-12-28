@@ -56,26 +56,12 @@ func (p *OutboxPoller) Run(ctx context.Context) error {
 }
 
 func (p *OutboxPoller) flushOnce(ctx context.Context) error {
-	tx, err := p.db.Pool().Begin(ctx)
+	tx, err := p.db.BeginTx(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	rows, err := tx.Query(ctx, `SELECT id, topic, payload, created_at FROM outbox_events WHERE published_at IS NULL ORDER BY id LIMIT 100 FOR UPDATE SKIP LOCKED`)
-	if err != nil {
-		return err
-	}
-	var events []postgres.OutboxEvent
-	for rows.Next() {
-		var evt postgres.OutboxEvent
-		if err := rows.Scan(&evt.ID, &evt.Topic, &evt.Payload, &evt.CreatedAt); err != nil {
-			rows.Close()
-			return err
-		}
-		events = append(events, evt)
-	}
-	err = rows.Err()
-	rows.Close()
+	events, err := postgres.FetchUnpublishedOutbox(ctx, tx, 100)
 	if err != nil {
 		return err
 	}
@@ -126,10 +112,9 @@ func (p *OutboxPoller) flushOnce(ctx context.Context) error {
 		}
 		publishedIDs = append(publishedIDs, evt.ID)
 	}
-	if len(publishedIDs) != 0 {
-		if _, err := tx.Exec(ctx, `UPDATE outbox_events SET published_at = now() WHERE id = ANY($1)`, publishedIDs); err != nil {
-			return err
-		}
+	if err := postgres.MarkOutboxPublished(ctx, tx, publishedIDs); err != nil {
+		return err
 	}
+
 	return tx.Commit(ctx)
 }
