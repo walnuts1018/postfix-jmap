@@ -16,7 +16,7 @@ RUN --network=none \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -mod=readonly -trimpath -o /out/walnuts-mail ./cmd/walnuts-mail
 
-FROM gcr.io/distroless/static-debian13:nonroot AS runner
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS runner
 WORKDIR /
 COPY --link --from=build --chmod=0555 /out/walnuts-mail /walnuts-mail
 COPY --link --chmod=u=rwX,go=rX backend/migrations/ /migrations/
