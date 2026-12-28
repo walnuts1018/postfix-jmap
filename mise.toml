@@ -47,12 +47,12 @@ run = "pnpm exec tsc --noEmit"
 [tasks."frontend:lint"]
 dir = "frontend"
 depends = ["frontend:install"]
-run = "pnpm exec oxlint . && pnpm exec steiger src"
+run = "pnpm run lint:oxlint && pnpm run lint:steiger && pnpm run lint:markup && pnpm run lint:style"
 
 [tasks."frontend:format:check"]
 dir = "frontend"
 depends = ["frontend:install"]
-run = "pnpm exec oxfmt --check ."
+run = "pnpm run format:check"
 
 [tasks."frontend:build"]
 dir = "frontend"

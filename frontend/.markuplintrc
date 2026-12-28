@@ -1,0 +1,29 @@
+{
+  "parser": {
+    "\\.tsx$": "@markuplint/jsx-parser"
+  },
+  "specs": {
+    "\\.tsx$": "@markuplint/react-spec"
+  },
+  "rules": {
+    "no-skipped-heading-level": false,
+    "no-unknown-attr": {
+      "options": {
+        "allowAttrs": [
+          "onPointerCancel",
+          "onPointerDown",
+          "onPointerDownCapture",
+          "onPointerLeave",
+          "onPointerMove",
+          "onPointerUp",
+          "onDoubleClick"
+        ]
+      }
+    },
+    "label-has-control": true,
+    "permitted-contents": false,
+    "require-attr": false,
+    "require-element": false,
+    "require-accessible-name": true
+  }
+}

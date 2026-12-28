@@ -15,6 +15,7 @@ export interface SessionData {
 interface OidcFlowData {
   state: string;
   codeVerifier: string;
+  nonce: string;
 }
 
 function getEnv(key: string, fallback = ""): string {
@@ -22,8 +23,15 @@ function getEnv(key: string, fallback = ""): string {
 }
 
 function deriveKey(): Buffer {
-  const secret = getEnv("SESSION_SECRET", "dev-insecure-session-secret-change-me");
-  return createHash("sha256").update(secret).digest();
+  const secret = getEnv("SESSION_SECRET");
+  if (!secret && getEnv("NODE_ENV") === "production") {
+    throw new Error("SESSION_SECRET is required in production");
+  }
+  if (secret.length < 32 && getEnv("NODE_ENV") === "production") {
+    throw new Error("SESSION_SECRET must contain at least 32 characters in production");
+  }
+  const sessionSecret = secret || "dev-insecure-session-secret-change-me";
+  return createHash("sha256").update(sessionSecret).digest();
 }
 
 function encrypt(payload: object): string {
@@ -118,6 +126,7 @@ export async function buildLoginRedirect(): Promise<{ url: string; cookie: strin
   const codeVerifier = client.randomPKCECodeVerifier();
   const codeChallenge = await client.calculatePKCECodeChallenge(codeVerifier);
   const state = client.randomState();
+  const nonce = randomBytes(32).toString("base64url");
 
   const authUrl = client.buildAuthorizationUrl(config, {
     redirect_uri: redirectUri,
@@ -125,11 +134,12 @@ export async function buildLoginRedirect(): Promise<{ url: string; cookie: strin
     code_challenge: codeChallenge,
     code_challenge_method: "S256",
     state,
+    nonce,
   });
 
   const cookie = serializeCookie(
     OIDC_FLOW_COOKIE,
-    encrypt({ state, codeVerifier } satisfies OidcFlowData),
+    encrypt({ state, codeVerifier, nonce } satisfies OidcFlowData),
     600,
   );
   return { url: authUrl.toString(), cookie };
@@ -146,19 +156,22 @@ export async function handleOidcCallback(
   if (
     !rawObj ||
     typeof rawObj["state"] !== "string" ||
-    typeof rawObj["codeVerifier"] !== "string"
+    typeof rawObj["codeVerifier"] !== "string" ||
+    typeof rawObj["nonce"] !== "string"
   ) {
     throw new Error("Invalid OIDC flow cookie");
   }
   const flow: OidcFlowData = {
     state: rawObj["state"],
     codeVerifier: rawObj["codeVerifier"],
+    nonce: rawObj["nonce"],
   };
 
   const config = await getOidcConfig();
   const tokens = await client.authorizationCodeGrant(config, new URL(request.url), {
     pkceCodeVerifier: flow.codeVerifier,
     expectedState: flow.state,
+    expectedNonce: flow.nonce,
   });
 
   const claims = tokens.claims();

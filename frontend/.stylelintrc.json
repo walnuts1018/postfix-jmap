@@ -1,0 +1,60 @@
+{
+  "plugins": ["stylelint-browser-compat"],
+  "extends": ["stylelint-config-standard"],
+  "rules": {
+    "plugin/browser-compat": [
+      true,
+      {
+        "allow": {
+          "features": [
+            "properties.scrollbar-color",
+            "selectors.-moz-range-progress",
+            "selectors.-moz-range-thumb",
+            "selectors.-moz-range-track",
+            "selectors.-webkit-scrollbar",
+            "selectors.-webkit-scrollbar-thumb",
+            "selectors.-webkit-slider-runnable-track",
+            "selectors.-webkit-slider-thumb"
+          ]
+        }
+      }
+    ],
+    "at-rule-no-unknown": [
+      true,
+      {
+        "ignoreAtRules": [
+          "theme",
+          "tailwind",
+          "utility",
+          "variant",
+          "plugin",
+          "custom-variant",
+          "layer",
+          "apply",
+          "config"
+        ]
+      }
+    ],
+    "no-descending-specificity": null,
+    "import-notation": "string",
+    "lightness-notation": "number",
+    "hue-degree-notation": "number",
+    "alpha-value-notation": "number",
+    "color-function-notation": "modern",
+    "declaration-empty-line-before": null,
+    "custom-property-empty-line-before": null,
+    "rule-empty-line-before": null,
+    "value-keyword-case": [
+      "lower",
+      {
+        "ignoreKeywords": ["Georgia", "serif", "Times New Roman"]
+      }
+    ],
+    "custom-property-pattern": [
+      "^([a-z][a-z0-9]*)(-[a-z0-9]+)*(-\\*)?$",
+      {
+        "message": "Expected custom property name to be kebab-case"
+      }
+    ]
+  }
+}

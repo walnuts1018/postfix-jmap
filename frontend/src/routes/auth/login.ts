@@ -6,14 +6,21 @@ export const Route = createFileRoute("/auth/login")({
   server: {
     handlers: {
       GET: async () => {
-        const { url, cookie } = await buildLoginRedirect();
-        return new Response(null, {
-          status: 302,
-          headers: {
-            Location: url,
-            "Set-Cookie": cookie,
-          },
-        });
+        try {
+          const { url, cookie } = await buildLoginRedirect();
+          return new Response(null, {
+            status: 302,
+            headers: {
+              Location: url,
+              "Set-Cookie": cookie,
+            },
+          });
+        } catch {
+          return new Response("Sign-in is unavailable.", {
+            status: 503,
+            headers: { "Content-Type": "text/plain; charset=utf-8" },
+          });
+        }
       },
     },
   },
