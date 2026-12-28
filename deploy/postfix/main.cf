@@ -8,6 +8,7 @@ inet_protocols = all
 # External inbound (:25) -> Rspamd milter -> LMTP walnuts-mail-ingress:2024
 mydestination =
 virtual_mailbox_domains = walnuts.dev
+virtual_mailbox_maps = static:OK
 virtual_transport = lmtp:inet:walnuts-mail-ingress.mail.svc.cluster.local:2024
 smtpd_milters = inet:rspamd.mail.svc.cluster.local:11332
 non_smtpd_milters = $smtpd_milters
