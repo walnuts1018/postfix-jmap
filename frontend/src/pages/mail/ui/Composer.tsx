@@ -1,8 +1,15 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Paperclip, Send, X } from "lucide-react";
-import { type DragEvent, type SyntheticEvent, useEffect, useId, useState } from "react";
+import { type DragEvent, type SyntheticEvent, useEffect, useId, useRef, useState } from "react";
 
-import { type MailAccount, listMailboxes, saveDraft, sendEmail, uploadBlob } from "#/shared/api";
+import {
+  type MailAccount,
+  callJmap,
+  listMailboxes,
+  saveDraft,
+  sendEmail,
+  uploadBlob,
+} from "#/shared/api";
 import { formatBytes } from "#/shared/lib";
 import { Button, Dialog, Input } from "#/shared/ui";
 
@@ -42,6 +49,11 @@ export function Composer({
   const [error, setError] = useState<string | null>(null);
   const [draftStatus, setDraftStatus] = useState<string>("");
 
+  const draftIds = useRef<Record<string, string>>({});
+  const pendingSave = useRef<Promise<void>>(Promise.resolve());
+  const sending = useRef(false);
+  const timerRef = useRef<number | undefined>(undefined);
+
   const fromId = useId();
   const toId = useId();
   const subjId = useId();
@@ -64,24 +76,33 @@ export function Composer({
     if (!to.trim() && !subject.trim() && !body.trim()) {
       return;
     }
-    const timer = window.setTimeout(() => {
-      void saveDraft({
-        accountId: activeAccount.id,
-        fromAddress: activeAccount.address,
-        fromName: activeAccount.displayName,
-        to: to
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
-        subject: subject.trim(),
-        textBody: body,
-        draftMailboxId: draftMailbox.id,
-      })
-        .then(() => setDraftStatus("Draft saved"))
-        .catch(() => setDraftStatus(""));
+    timerRef.current = window.setTimeout(() => {
+      const account = activeAccount;
+      const mailbox = draftMailbox;
+      pendingSave.current = pendingSave.current
+        .then(async () => {
+          if (sending.current) return;
+          const id = await saveDraft({
+            accountId: account.id,
+            fromAddress: account.address,
+            fromName: account.displayName,
+            to: to
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean),
+            subject: subject.trim(),
+            textBody: body,
+            draftMailboxId: mailbox.id,
+            previousDraftId: draftIds.current[account.id],
+            attachments,
+          });
+          if (id) draftIds.current[account.id] = id;
+          setDraftStatus("Draft saved");
+        })
+        .catch(() => setDraftStatus("Draft could not be saved"));
     }, 3000);
-    return () => window.clearTimeout(timer);
-  }, [open, activeAccount, draftMailbox, to, subject, body]);
+    return () => window.clearTimeout(timerRef.current);
+  }, [open, activeAccount, draftMailbox, to, subject, body, attachments]);
 
   const sendMutation = useMutation({
     mutationFn: async () => {
@@ -95,6 +116,9 @@ export function Composer({
       if (recipients.length === 0) {
         throw new Error("Add at least one recipient");
       }
+      sending.current = true;
+      window.clearTimeout(timerRef.current);
+      await pendingSave.current;
       await sendEmail({
         accountId: activeAccount.id,
         fromAddress: activeAccount.address,
@@ -106,6 +130,12 @@ export function Composer({
         sentMailboxId: sentMailbox.id,
         attachments,
       });
+      const draftId = draftIds.current[activeAccount.id];
+      if (draftId) {
+        await callJmap([
+          ["Email/set", { accountId: activeAccount.id, destroy: [draftId] }, "discard"],
+        ]);
+      }
     },
     onSuccess: () => {
       setTo("");
@@ -118,6 +148,7 @@ export function Composer({
       onClose();
     },
     onError: (err: Error) => {
+      sending.current = false;
       setError(err.message);
     },
   });

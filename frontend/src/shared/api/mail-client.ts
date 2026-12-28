@@ -358,7 +358,7 @@ export async function sendEmail(params: {
   sentMailboxId: string;
   attachments?: Array<{ blobId: string; name: string; type: string; size: number }>;
 }): Promise<void> {
-  await callJmap([
+  const result = await callJmap([
     [
       "Email/set",
       {
@@ -400,6 +400,14 @@ export async function sendEmail(params: {
       "s0",
     ],
   ]);
+  const submission = result.methodResponses.find((item) => item[2] === "s0");
+  if (
+    submission?.[0] !== "EmailSubmission/set" ||
+    !submission[1]["created"] ||
+    Object.keys(expectRecord(submission[1]["created"], "submission created")).length === 0
+  ) {
+    throw new Error("Could not send message");
+  }
 }
 
 export async function saveDraft(params: {
@@ -410,6 +418,8 @@ export async function saveDraft(params: {
   subject: string;
   textBody: string;
   draftMailboxId: string;
+  previousDraftId?: string;
+  attachments?: Array<{ blobId: string; name: string; type: string; size: number }>;
 }): Promise<string | null> {
   const res = await callJmap([
     [
@@ -425,13 +435,23 @@ export async function saveDraft(params: {
             subject: params.subject,
             textBody: [{ partId: "body", type: "text/plain" }],
             bodyValues: { body: { value: params.textBody } },
+            attachments: params.attachments ?? [],
           },
         },
       },
       "d0",
     ],
   ]);
-  return res.createdIds?.["d1"] ?? null;
+  const response = res.methodResponses[0];
+  if (response?.[0] !== "Email/set" || !res.createdIds?.["d1"]) {
+    throw new Error("Could not save draft");
+  }
+  if (params.previousDraftId) {
+    await callJmap([
+      ["Email/set", { accountId: params.accountId, destroy: [params.previousDraftId] }, "discard"],
+    ]);
+  }
+  return res.createdIds["d1"];
 }
 
 export function downloadBlobUrl(
