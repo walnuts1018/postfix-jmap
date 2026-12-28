@@ -1,14 +1,5 @@
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
-  extends: ["config:best-practices"],
-  packageRules: [
-    {
-      matchManagers: ["github-actions"],
-      pinDigests: true,
-    },
-    {
-      matchManagers: ["dockerfile"],
-      pinDigests: true,
-    },
-  ],
+  extends: ["github>walnuts1018/renovate-config"],
+  minimumReleaseAge: "7 days",
 }
