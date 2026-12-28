@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MailPlus, PenSquare } from "lucide-react";
+import { ArrowLeft, MailPlus, Menu, PenSquare } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import {
@@ -28,6 +28,7 @@ export function MailPage() {
   const [selectedEmailId, setSelectedEmailId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterMode, setFilterMode] = useState<ListFilterMode>("all");
+  const [mobilePanel, setMobilePanel] = useState<"folders" | "messages" | "detail">("messages");
   const [createOpen, setCreateOpen] = useState(false);
   const [composeOpen, setComposeOpen] = useState(false);
   const [composeDefaults, setComposeDefaults] = useState({ to: "", subject: "", body: "" });
@@ -139,7 +140,7 @@ export function MailPage() {
       ) {
         return;
       }
-      if (e.metaKey || e.ctrlKey || e.altKey) {
+      if (createOpen || composeOpen || e.metaKey || e.ctrlKey || e.altKey) {
         return;
       }
       if (e.key === "c") {
@@ -164,10 +165,11 @@ export function MailPage() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [emails, selectedEmailId, detailQuery.data, deleteMutation]);
+  }, [emails, selectedEmailId, detailQuery.data, deleteMutation, createOpen, composeOpen]);
 
   async function handleSelectEmail(email: JMAPEmail) {
     setSelectedEmailId(email.id);
+    setMobilePanel("detail");
     if (!email.keywords["$seen"]) {
       await updateEmailKeywords(activeAccountId, email.id, { $seen: true });
       invalidateMail();
@@ -192,7 +194,24 @@ export function MailPage() {
     setComposeOpen(true);
   }
 
-  if (accountsQuery.isSuccess && accounts.length === 0) {
+  if (accountsQuery.isPending || accountsQuery.isError) {
+    return (
+      <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-canvas p-6 text-center">
+        {accountsQuery.isError ? (
+          <>
+            <p role="alert" className="text-sm text-ink">
+              Could not load accounts.
+            </p>
+            <Button onClick={() => void accountsQuery.refetch()}>Try again</Button>
+          </>
+        ) : (
+          <p className="text-sm text-ink-muted">Loading accounts…</p>
+        )}
+      </main>
+    );
+  }
+
+  if (accounts.length === 0) {
     return (
       <main className="flex h-dvh flex-col items-center justify-center gap-4 bg-canvas p-6">
         <h1 className="text-xl font-semibold text-balance text-ink">walnuts-mail</h1>
@@ -210,8 +229,17 @@ export function MailPage() {
   }
 
   return (
-    <div className="grid h-dvh grid-cols-[240px_360px_1fr] bg-canvas">
-      <aside className="flex min-h-0 flex-col border-r border-border bg-surface">
+    <div className="grid h-dvh min-h-0 grid-cols-1 bg-canvas md:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[240px_360px_minmax(0,1fr)]">
+      <aside
+        className={`${mobilePanel === "folders" ? "flex" : "hidden"} min-h-0 flex-col border-r border-border bg-surface md:flex`}
+      >
+        <button
+          type="button"
+          className="min-h-11 px-4 text-left text-sm md:hidden"
+          onClick={() => setMobilePanel("messages")}
+        >
+          ← Messages
+        </button>
         <div className="p-3 pb-0">
           <Button
             variant="primary"
@@ -235,36 +263,85 @@ export function MailPage() {
           }}
           onOpenCreate={() => setCreateOpen(true)}
         />
+        {mailboxesQuery.isError ? (
+          <div role="alert" className="space-y-2 p-4 text-sm text-ink-muted">
+            <p>Could not load folders.</p>
+            <Button size="sm" onClick={() => void mailboxesQuery.refetch()}>
+              Try again
+            </Button>
+          </div>
+        ) : null}
         <FolderTree
           mailboxes={mailboxes}
           selectedMailboxId={effectiveMailboxId}
           onSelect={(id) => {
             setSelectedMailboxId(id);
             setSelectedEmailId(null);
+            setMobilePanel("messages");
           }}
         />
       </aside>
 
-      <ThreadList
-        emails={emails}
-        isLoading={emailsQuery.isLoading}
-        selectedEmailId={selectedEmailId}
-        searchQuery={searchQuery}
-        filterMode={filterMode}
-        onSearchChange={setSearchQuery}
-        onFilterModeChange={setFilterMode}
-        onSelect={(email) => void handleSelectEmail(email)}
-      />
-
-      <MessageView
-        accountId={activeAccountId}
-        email={detailQuery.data ?? null}
-        onReply={handleReply}
-        onForward={handleForward}
-        onToggleFlag={(email) => flagMutation.mutate(email)}
-        onDelete={(email) => deleteMutation.mutate(email)}
-      />
-
+      <div
+        className={`${mobilePanel === "messages" ? "flex" : "hidden"} min-h-0 min-w-0 flex-col ${mobilePanel === "detail" ? "md:hidden lg:flex" : "md:flex"}`}
+      >
+        <button
+          type="button"
+          className="flex min-h-11 items-center gap-2 border-b border-border px-4 text-sm md:hidden"
+          onClick={() => setMobilePanel("folders")}
+        >
+          <Menu className="size-4" aria-hidden="true" /> Folders
+        </button>
+        {emailsQuery.isError ? (
+          <div role="alert" className="space-y-2 p-4 text-sm text-ink-muted">
+            <p>Could not load messages.</p>
+            <Button size="sm" onClick={() => void emailsQuery.refetch()}>
+              Try again
+            </Button>
+          </div>
+        ) : null}
+        {!emailsQuery.isError && !mailboxesQuery.isError ? (
+          <ThreadList
+            emails={emails}
+            isLoading={emailsQuery.isLoading}
+            selectedEmailId={selectedEmailId}
+            searchQuery={searchQuery}
+            filterMode={filterMode}
+            onSearchChange={setSearchQuery}
+            onFilterModeChange={setFilterMode}
+            onSelect={(email) => void handleSelectEmail(email)}
+          />
+        ) : null}
+      </div>
+      <main
+        className={`${mobilePanel === "detail" ? "flex" : "hidden"} min-h-0 min-w-0 flex-col lg:flex`}
+      >
+        <button
+          type="button"
+          className="flex min-h-11 items-center gap-2 border-b border-border px-4 text-sm lg:hidden"
+          onClick={() => setMobilePanel("messages")}
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" /> Messages
+        </button>
+        {detailQuery.isError ? (
+          <div role="alert" className="space-y-2 p-4 text-sm text-ink-muted">
+            <p>Could not load message.</p>
+            <Button size="sm" onClick={() => void detailQuery.refetch()}>
+              Try again
+            </Button>
+          </div>
+        ) : null}
+        {!detailQuery.isError ? (
+          <MessageView
+            accountId={activeAccountId}
+            email={detailQuery.data ?? null}
+            onReply={handleReply}
+            onForward={handleForward}
+            onToggleFlag={(email) => flagMutation.mutate(email)}
+            onDelete={(email) => deleteMutation.mutate(email)}
+          />
+        ) : null}
+      </main>
       <CreateAccountDialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}

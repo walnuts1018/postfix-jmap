@@ -1,17 +1,17 @@
 @import "tailwindcss";
 
 @theme {
-  --color-canvas: #f8fafc;
-  --color-surface: #fff;
-  --color-surface-muted: #f1f5f9;
-  --color-border: #e2e8f0;
-  --color-ink: #0f172a;
-  --color-ink-muted: #475569;
-  --color-ink-subtle: #64748b;
-  --color-accent: #2563eb;
-  --color-accent-hover: #1d4ed8;
-  --color-danger: #dc2626;
-  --color-star: #f59e0b;
+  --color-canvas: oklch(0.984 0.003 247.86);
+  --color-surface: oklch(1 0 0);
+  --color-surface-muted: oklch(0.968 0.007 247.9);
+  --color-border: oklch(0.929 0.013 255.5);
+  --color-ink: oklch(0.208 0.042 265.75);
+  --color-ink-muted: oklch(0.446 0.043 257.28);
+  --color-ink-subtle: oklch(0.554 0.046 257.42);
+  --color-accent: oklch(0.546 0.245 262.88);
+  --color-accent-hover: oklch(0.488 0.243 264.38);
+  --color-danger: oklch(0.577 0.245 27.33);
+  --color-star: oklch(0.769 0.188 70.08);
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, blinkmacsystemfont, "Segoe UI",
     "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
@@ -38,7 +38,7 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background-color: rgb(15 23 42 / 0.4);
+  background-color: oklch(0.208 0.042 265.75 / 0.4);
 }
 
 dialog:not([open]) {

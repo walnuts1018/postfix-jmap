@@ -112,7 +112,7 @@ export function AccountsPage() {
           <div className="flex items-center gap-3">
             <Link
               to="/"
-              className="inline-flex size-8 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-surface-muted hover:text-ink"
+              className="inline-flex size-8 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               aria-label="Back to mail"
             >
               <ArrowLeft className="size-4" aria-hidden="true" />
@@ -170,12 +170,21 @@ export function AccountsPage() {
             </p>
           ) : null}
 
+          {accountsQuery.isError ? (
+            <div role="alert" className="space-y-2 text-sm text-ink-muted">
+              <p>Could not load accounts.</p>
+              <Button size="sm" onClick={() => void accountsQuery.refetch()}>
+                Try again
+              </Button>
+            </div>
+          ) : null}
           <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
             {accounts.map((acct) => (
               <li key={acct.id}>
                 <button
                   type="button"
                   onClick={() => setSelectedId(acct.id)}
+                  aria-pressed={selected?.id === acct.id}
                   className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors duration-150 ${
                     selected?.id === acct.id ? "bg-surface-muted" : "hover:bg-surface-muted/50"
                   }`}
@@ -288,6 +297,14 @@ export function AccountsPage() {
                   </Button>
                 </form>
 
+                {grantsQuery.isError ? (
+                  <div role="alert" className="space-y-2 text-sm text-ink-muted">
+                    <p>Could not load sharing permissions.</p>
+                    <Button size="sm" onClick={() => void grantsQuery.refetch()}>
+                      Try again
+                    </Button>
+                  </div>
+                ) : null}
                 <ul className="divide-y divide-border rounded-md border border-border">
                   {(grantsQuery.data ?? []).map((g) => (
                     <li
