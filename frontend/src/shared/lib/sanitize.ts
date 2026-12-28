@@ -1,5 +1,8 @@
 import DOMPurify from "dompurify";
 
+import { DEFAULT_LOCALE, type LocaleCode } from "../i18n/config.ts";
+import { resolveLocale } from "../i18n/cookie.ts";
+
 export interface SanitizeEmailOptions {
   allowExternalImages: boolean;
   cidMap?: Record<string, string>;
@@ -126,9 +129,11 @@ export function sanitizeEmailHtml(
 export function buildSandboxedSrcDoc(
   sanitizedBodyHtml: string,
   allowExternalImages = false,
+  locale: string = DEFAULT_LOCALE,
 ): string {
+  const documentLocale: LocaleCode = resolveLocale(locale) ?? DEFAULT_LOCALE;
   return `<!doctype html>
-<html lang="ja">
+<html lang="${documentLocale}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />

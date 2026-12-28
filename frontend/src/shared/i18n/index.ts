@@ -14,6 +14,6 @@ export {
   resolveLocale,
   writeLocaleCookie,
 } from "./cookie.ts";
-export { changeLocale, detectPreferredLocale, i18n } from "./i18n.ts";
+export { changeLocale, detectPreferredLocale } from "./i18n.ts";
 export { I18nProvider, type I18nProviderProps } from "./I18nProvider.tsx";
 export { LanguageSwitcher, type LanguageSwitcherProps } from "./LanguageSwitcher.tsx";

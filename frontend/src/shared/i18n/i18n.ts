@@ -9,20 +9,22 @@ import {
 } from "./config.ts";
 import { readLocaleCookie, resolveLocale, writeLocaleCookie } from "./cookie.ts";
 
-export const i18n = createInstance();
-
-void i18n.use(initReactI18next).init({
-  resources: TRANSLATION_RESOURCES,
-  lng: DEFAULT_LOCALE,
-  fallbackLng: DEFAULT_LOCALE,
-  supportedLngs: SUPPORTED_LOCALES.map((item) => item.code),
-  interpolation: {
-    escapeValue: false,
-  },
-  react: {
-    useSuspense: false,
-  },
-});
+export function createI18nInstance(locale: LocaleCode) {
+  const instance = createInstance();
+  void instance.use(initReactI18next).init({
+    resources: TRANSLATION_RESOURCES,
+    lng: locale,
+    fallbackLng: DEFAULT_LOCALE,
+    supportedLngs: SUPPORTED_LOCALES.map((item) => item.code),
+    interpolation: {
+      escapeValue: false,
+    },
+    react: {
+      useSuspense: false,
+    },
+  });
+  return instance;
+}
 
 export function detectPreferredLocale(): LocaleCode {
   if (typeof window === "undefined") {
@@ -41,10 +43,13 @@ export function detectPreferredLocale(): LocaleCode {
   return resolveLocale(navigator.language) ?? DEFAULT_LOCALE;
 }
 
-export function changeLocale(locale: LocaleCode): Promise<unknown> {
+export function changeLocale(
+  instance: ReturnType<typeof createI18nInstance>,
+  locale: LocaleCode,
+): Promise<unknown> {
   if (typeof window !== "undefined") {
     document.documentElement.lang = locale;
     writeLocaleCookie(locale);
   }
-  return i18n.changeLanguage(locale);
+  return instance.changeLanguage(locale);
 }

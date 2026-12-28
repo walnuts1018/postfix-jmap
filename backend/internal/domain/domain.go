@@ -205,10 +205,11 @@ func (e Email) HasKeyword(kw string) bool {
 type SubmissionStatus string
 
 const (
-	SubmissionPending SubmissionStatus = "pending"
-	SubmissionSending SubmissionStatus = "sending"
-	SubmissionSent    SubmissionStatus = "sent"
-	SubmissionFailed  SubmissionStatus = "failed"
+	SubmissionPending  SubmissionStatus = "pending"
+	SubmissionSending  SubmissionStatus = "sending"
+	SubmissionSent     SubmissionStatus = "sent"
+	SubmissionFailed   SubmissionStatus = "failed"
+	SubmissionLeaseTTL                  = 5 * time.Minute
 )
 
 // EmailSubmission represents an outbound email delivery job.

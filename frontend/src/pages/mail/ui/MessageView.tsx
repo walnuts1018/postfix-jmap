@@ -328,7 +328,7 @@ export function MessageView({
             title={email.subject || t("mail.messageContent")}
             sandbox="allow-popups allow-popups-to-escape-sandbox"
             referrerPolicy="no-referrer"
-            srcDoc={buildSandboxedSrcDoc(sanitized.html, allowExternalImages)}
+            srcDoc={buildSandboxedSrcDoc(sanitized.html, allowExternalImages, locale)}
             className="block size-full min-h-96 border-0 bg-surface"
           />
         ) : (

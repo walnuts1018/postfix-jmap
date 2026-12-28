@@ -162,7 +162,7 @@ func (db *DB) ClaimSubmissionForSending(ctx context.Context, submissionID string
 	now := time.Now().UTC()
 	leaseExpired := psql.And(
 		models.EmailSubmissions.Columns.Status.EQ(psql.Arg(string(domain.SubmissionSending))),
-		models.EmailSubmissions.Columns.UpdatedAt.LT(psql.Arg(now.Add(-5*time.Minute))),
+		models.EmailSubmissions.Columns.UpdatedAt.LT(psql.Arg(now.Add(-domain.SubmissionLeaseTTL))),
 	)
 	m, err := models.EmailSubmissions.Update(
 		um.Where(models.EmailSubmissions.Columns.ID.EQ(psql.Arg(subUUID))),

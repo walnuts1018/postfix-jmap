@@ -30,7 +30,7 @@ export function LanguageSwitcher({ className }: LanguageSwitcherProps) {
         onChange={(e) => {
           const next = resolveLocale(e.target.value);
           if (next) {
-            void changeLocale(next);
+            void changeLocale(i18n, next);
           }
         }}
         className="h-7 cursor-pointer rounded-md border border-border-strong bg-surface px-1.5 text-xs font-medium text-ink transition-colors duration-150 hover:bg-surface-muted focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent"

@@ -91,7 +91,7 @@ func (w *DeliveryWorker) handleMessage(ctx context.Context, msg amqp.Delivery) {
 			return
 		}
 		if current.Status == domain.SubmissionSending {
-			if current.AttemptCount >= maxAttempts {
+			if current.AttemptCount >= maxAttempts && submissionLeaseExpired(current.UpdatedAt, time.Now()) {
 				w.handleFailure(ctx, msg, current, current.AttemptCount, fmt.Errorf("delivery lease expired after %d attempts", current.AttemptCount))
 				return
 			}
@@ -125,6 +125,10 @@ func (w *DeliveryWorker) handleMessage(ctx context.Context, msg amqp.Delivery) {
 		w.metrics.OutboundDelivery.Add(ctx, 1, metric.WithAttributes(attribute.String("status", "sent")))
 	}
 	_ = msg.Ack(false)
+}
+
+func submissionLeaseExpired(updatedAt, now time.Time) bool {
+	return !updatedAt.Add(domain.SubmissionLeaseTTL).After(now)
 }
 
 func (w *DeliveryWorker) handleFailure(ctx context.Context, msg amqp.Delivery, sub domain.EmailSubmission, attempt int, deliveryErr error) {

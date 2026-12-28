@@ -28,8 +28,8 @@ func (r *RateLimiter) Allow(ctx context.Context, key string, limit int, window t
 	if err != nil {
 		return true, fmt.Errorf("valkey rate limit incr: %w", err)
 	}
-	if count == 1 {
-		_ = r.valkey.Do(ctx, r.valkey.B().Expire().Key(key).Seconds(int64(window.Seconds())).Build()).Error()
+	if err := r.valkey.Do(ctx, r.valkey.B().Expire().Key(key).Seconds(int64(window.Seconds())).Nx().Build()).Error(); err != nil {
+		return true, fmt.Errorf("valkey rate limit expire: %w", err)
 	}
 	return count <= int64(limit), nil
 }
