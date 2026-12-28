@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM ghcr.io/jdx/mise:2026.9.12 AS mise
+FROM ghcr.io/jdx/mise:2026.9.12@sha256:868b004119abb2e7c146618da63371ec65da40bfb0f38a0ec4128ca9e96c057a AS mise
 
 FROM docker.io/node:24.21.0-trixie-slim AS base
 WORKDIR /app
@@ -37,7 +37,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY frontend/ ./
 RUN pnpm run build
 
-FROM gcr.io/distroless/nodejs24-debian13:nonroot AS runner
+FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:5fdb66b60fd1637afb585b529db7d4a3c58df77d6deecae93e6fb918844497fe AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --link --from=builder --chown=65532:65532 /app/.output ./
