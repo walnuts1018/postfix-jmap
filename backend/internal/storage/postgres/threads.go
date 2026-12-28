@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 
+	"github.com/aarondl/opt/null"
 	"github.com/aarondl/opt/omit"
 	"github.com/aarondl/opt/omitnull"
 	"github.com/gofrs/uuid/v5"
@@ -23,7 +24,7 @@ func omitNullFrom[T any](v T) omitnull.Val[T] {
 }
 
 func omitNullVal[T any]() omitnull.Val[T] {
-	return omitnull.Val[T]{}
+	return omitnull.FromNull(null.Val[T]{})
 }
 
 // ResolveOrCreateThreadTx finds an existing thread matching candidate Message-IDs or creates a new one.

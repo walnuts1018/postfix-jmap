@@ -3,10 +3,13 @@ package jmap
 import (
 	"context"
 	"encoding/json"
+	"html"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stephenafamo/bob"
 	"github.com/stephenafamo/bob/dialect/psql"
@@ -53,7 +56,7 @@ func (s *Server) emailGet(ctx context.Context, p domain.Principal, args map[stri
 								val := parsed.PartContents[part.PartID]
 								truncated := false
 								if maxBytes > 0 && len(val) > maxBytes {
-									val = val[:maxBytes]
+									val = truncateUTF8(val, maxBytes)
 									truncated = true
 								}
 								bodyValues[part.PartID] = map[string]any{
@@ -68,7 +71,7 @@ func (s *Server) emailGet(ctx context.Context, p domain.Principal, args map[stri
 								val := parsed.PartContents[part.PartID]
 								truncated := false
 								if maxBytes > 0 && len(val) > maxBytes {
-									val = val[:maxBytes]
+									val = truncateUTF8(val, maxBytes)
 									truncated = true
 								}
 								bodyValues[part.PartID] = map[string]any{
@@ -591,17 +594,25 @@ func (s *Server) searchSnippetGet(ctx context.Context, p domain.Principal, args 
 	}
 }
 
+func truncateUTF8(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	for limit > 0 && !utf8.RuneStart(s[limit]) {
+		limit--
+	}
+	return s[:limit]
+}
+
 func highlightTerm(src, term string) any {
 	if term == "" || src == "" {
 		return nil
 	}
-	lowerSrc := strings.ToLower(src)
-	lowerTerm := strings.ToLower(term)
-	idx := strings.Index(lowerSrc, lowerTerm)
-	if idx < 0 {
+	match := regexp.MustCompile("(?i)" + regexp.QuoteMeta(term)).FindStringIndex(src)
+	if match == nil {
 		return nil
 	}
-	return src[:idx] + "<mark>" + src[idx:idx+len(term)] + "</mark>" + src[idx+len(term):]
+	return html.EscapeString(src[:match[0]]) + "<mark>" + html.EscapeString(src[match[0]:match[1]]) + "</mark>" + html.EscapeString(src[match[1]:])
 }
 
 func classifyBodyParts(root domain.BodyPart) (textParts, htmlParts, attachments []domain.BodyPart) {

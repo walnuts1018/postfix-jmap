@@ -54,3 +54,16 @@ func TestCandidateMessageIDs(t *testing.T) {
 		t.Fatalf("unexpected candidates: %v", got)
 	}
 }
+
+func TestJapaneseEncodedHeaders(t *testing.T) {
+	for _, encoded := range []string{"=?ISO-2022-JP?B?GyRCRnxLXDhsGyhC?=", "=?Shift_JIS?B?k/qWe4zq?="} {
+		raw := "From: " + encoded + " <sender@example.com>\r\nSubject: " + encoded + "\r\nMIME-Version: 1.0\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"" + encoded + "\"\r\n\r\nbody"
+		msg, err := Parse([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if msg.Subject != "日本語" || len(msg.From) != 1 || msg.From[0].Name == nil || *msg.From[0].Name != "日本語" || len(msg.Attachments) != 1 || msg.Attachments[0].Filename != "日本語" {
+			t.Fatalf("decoded headers: subject=%q from=%v attachments=%v", msg.Subject, msg.From, msg.Attachments)
+		}
+	}
+}

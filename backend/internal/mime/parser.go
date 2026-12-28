@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/emersion/go-message"
-	_ "github.com/emersion/go-message/charset"
+	"github.com/emersion/go-message/charset"
 
 	"github.com/walnuts1018/postfix-jmap/internal/domain"
 )
@@ -198,7 +198,7 @@ func decodeHeader(val string) string {
 	if val == "" {
 		return ""
 	}
-	dec := new(mime.WordDecoder)
+	dec := &mime.WordDecoder{CharsetReader: charset.Reader}
 	decoded, err := dec.DecodeHeader(val)
 	if err != nil {
 		return val
@@ -211,7 +211,7 @@ func parseAddressList(val string) []domain.EmailAddress {
 		return []domain.EmailAddress{}
 	}
 	dec := new(mail.AddressParser)
-	dec.WordDecoder = new(mime.WordDecoder)
+	dec.WordDecoder = &mime.WordDecoder{CharsetReader: charset.Reader}
 	addrs, err := dec.ParseList(val)
 	if err != nil {
 		return []domain.EmailAddress{}

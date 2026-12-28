@@ -252,6 +252,10 @@ func (s *Server) upsertGrant(w http.ResponseWriter, r *http.Request) {
 	}
 	accountID := chi.URLParam(r, "accountId")
 	targetSub := chi.URLParam(r, "zitadelSub")
+	if targetSub == p.Sub {
+		writeJSONError(w, http.StatusBadRequest, "cannot change own owner grant")
+		return
+	}
 	acct, err := s.db.GetAccountForPrincipal(r.Context(), accountID, p.Sub)
 	if err != nil {
 		if errors.Is(err, postgres.ErrNotFound) {
