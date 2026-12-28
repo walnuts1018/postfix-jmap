@@ -110,6 +110,8 @@
     "notificationsEnabled": "通知有効",
     "notificationsBlocked": "通知がブロックされています",
     "newMessage": "新着メール",
+    "moveToFolder": "フォルダへ移動",
+    "deletePermanently": "完全に削除",
     "previousImage": "前の画像",
     "nextImage": "次の画像"
   },

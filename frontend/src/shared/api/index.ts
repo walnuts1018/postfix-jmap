@@ -3,6 +3,7 @@ export {
   createAccount,
   deleteAccount,
   deleteAccountGrant,
+  destroyEmail,
   downloadBlobUrl,
   type EmailQueryFilter,
   getEmailDetail,

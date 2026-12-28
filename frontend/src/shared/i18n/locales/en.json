@@ -110,6 +110,8 @@
     "notificationsEnabled": "Notifications on",
     "notificationsBlocked": "Notifications blocked",
     "newMessage": "New message",
+    "moveToFolder": "Move to folder",
+    "deletePermanently": "Delete permanently",
     "previousImage": "Previous image",
     "nextImage": "Next image"
   },

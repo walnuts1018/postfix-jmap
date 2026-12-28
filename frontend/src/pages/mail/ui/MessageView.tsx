@@ -25,6 +25,8 @@ import { Button, Dialog } from "#/shared/ui";
 
 export interface MessageViewProps {
   accountId: string;
+  mailboxChoices: Array<{ id: string; name: string }>;
+  isTrash: boolean;
   email: JMAPEmail | null;
   isLoading?: boolean;
   isDeleting?: boolean;
@@ -32,6 +34,7 @@ export interface MessageViewProps {
   onReply: (email: JMAPEmail) => void;
   onReplyAll: (email: JMAPEmail) => void;
   onForward: (email: JMAPEmail) => void;
+  onMove: (email: JMAPEmail, mailboxId: string) => void;
   onEditDraft?: (email: JMAPEmail) => void;
   onToggleFlag: (email: JMAPEmail) => void;
   onToggleRead: (email: JMAPEmail) => void;
@@ -91,6 +94,8 @@ function useFrameHeight(frame: HTMLIFrameElement | null): number {
 
 export function MessageView({
   accountId,
+  mailboxChoices,
+  isTrash,
   email,
   isLoading = false,
   isDeleting = false,
@@ -98,6 +103,7 @@ export function MessageView({
   onReply,
   onReplyAll,
   onForward,
+  onMove,
   onEditDraft,
   onToggleFlag,
   onToggleRead,
@@ -392,15 +398,38 @@ export function MessageView({
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={t("mail.actions.delete")}
+                aria-label={isTrash ? t("mail.deletePermanently") : t("mail.actions.delete")}
                 aria-keyshortcuts="#"
-                title={t("mail.actions.trashTitle")}
+                title={isTrash ? t("mail.deletePermanently") : t("mail.actions.trashTitle")}
                 disabled={isDeleting}
                 className="hover:bg-danger-soft hover:text-danger"
                 onClick={() => onDelete(email)}
               >
                 <Trash2 className="size-4" aria-hidden="true" />
               </Button>
+            ) : null}
+            {!readOnly && mailboxChoices.length > 1 ? (
+              <label className="sr-only" htmlFor="message-move-mailbox">
+                {t("mail.moveToFolder")}
+              </label>
+            ) : null}
+            {!readOnly && mailboxChoices.length > 1 ? (
+              <select
+                id="message-move-mailbox"
+                value=""
+                aria-label={t("mail.moveToFolder")}
+                onChange={(event) => {
+                  if (event.target.value) onMove(email, event.target.value);
+                }}
+                className="h-8 max-w-32 rounded-md border border-border-strong bg-surface px-2 text-xs text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <option value="">{t("mail.moveToFolder")}</option>
+                {mailboxChoices.map((mailbox) => (
+                  <option key={mailbox.id} value={mailbox.id}>
+                    {mailbox.name}
+                  </option>
+                ))}
+              </select>
             ) : null}
           </div>
         </div>

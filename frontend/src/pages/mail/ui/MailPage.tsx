@@ -16,6 +16,7 @@ import { useTranslation } from "react-i18next";
 
 import {
   type EmailQueryFilter,
+  destroyEmail,
   getEmailDetail,
   type JMAPEmail,
   listAccounts,
@@ -277,12 +278,25 @@ export function MailPage() {
 
   const deleteMutation = useMutation({
     mutationFn: (email: JMAPEmail) => {
+      if (activeMailbox?.role === "trash") {
+        return destroyEmail(activeAccountId, email.id);
+      }
       const trash = mailboxes.find((m) => m.role === "trash");
       if (!trash) {
         return Promise.resolve();
       }
       return moveEmailToMailbox(activeAccountId, email.id, trash.id);
     },
+    onSuccess: () => {
+      setSelectedEmailId(null);
+      setMobilePanel("messages");
+      invalidateMail();
+    },
+  });
+
+  const moveMutation = useMutation({
+    mutationFn: ({ email, mailboxId }: { email: JMAPEmail; mailboxId: string }) =>
+      moveEmailToMailbox(activeAccountId, email.id, mailboxId),
     onSuccess: () => {
       setSelectedEmailId(null);
       setMobilePanel("messages");
@@ -734,6 +748,11 @@ export function MailPage() {
         ) : (
           <MessageView
             accountId={activeAccountId}
+            mailboxChoices={mailboxes.map((mailbox) => ({
+              id: mailbox.id,
+              name: getMailboxLabel(mailbox, t),
+            }))}
+            isTrash={activeMailbox?.role === "trash"}
             email={detailQuery.data ?? null}
             isLoading={Boolean(selectedEmailId) && detailQuery.isLoading}
             isDeleting={deleteMutation.isPending}
@@ -741,6 +760,7 @@ export function MailPage() {
             onReply={handleReply}
             onReplyAll={handleReplyAll}
             onForward={handleForward}
+            onMove={(email, mailboxId) => moveMutation.mutate({ email, mailboxId })}
             onEditDraft={
               activeMailbox?.role === "drafts" && !isReadOnly ? handleEditDraft : undefined
             }

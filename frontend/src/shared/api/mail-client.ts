@@ -335,6 +335,10 @@ export async function moveEmailToMailbox(
   ]);
 }
 
+export async function destroyEmail(accountId: string, emailId: string): Promise<void> {
+  await callJmap([["Email/set", { accountId, destroy: [emailId] }, "d0"]]);
+}
+
 export async function uploadBlob(
   accountId: string,
   file: File,
