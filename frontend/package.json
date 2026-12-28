@@ -54,7 +54,7 @@
     "oxlint-tailwindcss": "1.12.0",
     "oxlint-tsgolint": "7.0.2001",
     "steiger": "0.6.0",
-    "stylelint": "17.15.0",
+    "stylelint": "18.2.0",
     "stylelint-browser-compat": "1.0.0-beta.199",
     "stylelint-config-standard": "40.0.0",
     "typescript": "^5.9.3",
