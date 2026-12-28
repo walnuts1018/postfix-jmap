@@ -22,7 +22,7 @@ require (
 	github.com/pressly/goose/v3 v3.30.2
 	github.com/rabbitmq/amqp091-go v1.17.0
 	github.com/stephenafamo/bob v0.51.0
-	github.com/stephenafamo/scan v0.9.0
+	github.com/stephenafamo/scan v0.10.0
 	github.com/valkey-io/valkey-go v1.0.81
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp v1.48.0
