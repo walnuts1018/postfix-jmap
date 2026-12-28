@@ -353,7 +353,7 @@ func runMigrate(ctx context.Context, cfg config.Config, args []string) error {
 	}
 	lockExecutor := bobpgx.NewPoolConn(lockConn)
 	lockQuery := psql.Select(sm.Columns(psql.F("pg_advisory_lock", psql.Arg(int64(0x57414c4e555453)))))
-	if _, err := bob.One(ctx, lockExecutor, lockQuery, scan.SingleColumnMapper[string]); err != nil {
+	if _, err := bob.Exec(ctx, lockExecutor, lockQuery); err != nil {
 		lockConn.Release()
 		return fmt.Errorf("acquire migration lock: %w", err)
 	}
@@ -361,8 +361,11 @@ func runMigrate(ctx context.Context, cfg config.Config, args []string) error {
 		unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		unlockQuery := psql.Select(sm.Columns(psql.F("pg_advisory_unlock", psql.Arg(int64(0x57414c4e555453)))))
-		if _, err := bob.One(unlockCtx, lockExecutor, unlockQuery, scan.SingleColumnMapper[bool]); err != nil {
+		unlocked, err := bob.One(unlockCtx, lockExecutor, unlockQuery, scan.SingleColumnMapper[bool])
+		if err != nil || !unlocked {
 			slog.Error("failed to release migration lock", "err", err)
+			_ = lockConn.Conn().Close(unlockCtx)
+			return
 		}
 		lockConn.Release()
 	}()

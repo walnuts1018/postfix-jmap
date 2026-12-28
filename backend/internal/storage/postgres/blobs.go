@@ -27,7 +27,7 @@ func (db *DB) WithBlobLock(ctx context.Context, digest string, fn func() error) 
 	lockKey := "walnuts-mail-blob:" + digest
 	lock := func(name string) error {
 		query := psql.Select(sm.Columns(psql.F(name, psql.F("hashtextextended", psql.Arg(lockKey), psql.Arg(int64(0))))))
-		_, err := bob.One(ctx, executor, query, scan.SingleColumnMapper[string])
+		_, err := bob.Exec(ctx, executor, query)
 		return err
 	}
 	if err := lock("pg_advisory_lock"); err != nil {
@@ -38,7 +38,8 @@ func (db *DB) WithBlobLock(ctx context.Context, digest string, fn func() error) 
 		unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		query := psql.Select(sm.Columns(psql.F("pg_advisory_unlock", psql.F("hashtextextended", psql.Arg(lockKey), psql.Arg(int64(0))))))
-		if _, err := bob.One(unlockCtx, executor, query, scan.SingleColumnMapper[bool]); err != nil {
+		unlocked, err := bob.One(unlockCtx, executor, query, scan.SingleColumnMapper[bool])
+		if err != nil || !unlocked {
 			_ = conn.Conn().Close(unlockCtx)
 			return
 		}
