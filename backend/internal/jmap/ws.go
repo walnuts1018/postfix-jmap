@@ -22,9 +22,8 @@ type Hub struct {
 }
 
 type subscriber struct {
-	sub      string
-	accounts map[string]struct{}
-	ch       chan domain.StateChangeEvent
+	sub string
+	ch  chan domain.StateChangeEvent
 }
 
 // NewHub creates an empty push notification hub.
@@ -32,11 +31,10 @@ func NewHub() *Hub {
 	return &Hub{clients: make(map[*subscriber]struct{})}
 }
 
-func (h *Hub) register(sub string, accounts map[string]struct{}) *subscriber {
+func (h *Hub) register(sub string) *subscriber {
 	s := &subscriber{
-		sub:      sub,
-		accounts: accounts,
-		ch:       make(chan domain.StateChangeEvent, 64),
+		sub: sub,
+		ch:  make(chan domain.StateChangeEvent, 64),
 	}
 	h.mu.Lock()
 	h.clients[s] = struct{}{}
@@ -56,9 +54,6 @@ func (h *Hub) Broadcast(evt domain.StateChangeEvent) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	for s := range h.clients {
-		if _, ok := s.accounts[evt.AccountID]; !ok {
-			continue
-		}
 		select {
 		case s.ch <- evt:
 		default:
@@ -75,8 +70,8 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		Subprotocols:       []string{"jmap"},
-		InsecureSkipVerify: true,
+		Subprotocols:   []string{"jmap"},
+		OriginPatterns: []string{s.cfg.WebOriginHost},
 	})
 	if err != nil {
 		return
@@ -88,16 +83,7 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 		defer s.metrics.WSActiveConnections.Add(context.WithoutCancel(r.Context()), -1)
 	}
 
-	accounts, err := s.db.ListAccountsForPrincipal(r.Context(), p.Sub)
-	if err != nil {
-		return
-	}
-	acctSet := make(map[string]struct{}, len(accounts))
-	for _, a := range accounts {
-		acctSet[a.ID] = struct{}{}
-	}
-
-	sub := s.hub.register(p.Sub, acctSet)
+	sub := s.hub.register(p.Sub)
 	defer s.hub.unregister(sub)
 
 	ctx, cancel := context.WithCancel(r.Context())
@@ -126,6 +112,9 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 				enabled := pushEnabled
 				pushMu.Unlock()
 				if !enabled {
+					continue
+				}
+				if _, err := s.db.GetAccountForPrincipal(r.Context(), evt.AccountID, p.Sub); err != nil {
 					continue
 				}
 				changedTypes := make(map[string]string, len(evt.Types))
@@ -206,23 +195,13 @@ func (s *Server) handleEventSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	accounts, err := s.db.ListAccountsForPrincipal(r.Context(), p.Sub)
-	if err != nil {
-		http.Error(w, "failed to load accounts", http.StatusInternalServerError)
-		return
-	}
-	acctSet := make(map[string]struct{}, len(accounts))
-	for _, a := range accounts {
-		acctSet[a.ID] = struct{}{}
-	}
-
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
 
-	sub := s.hub.register(p.Sub, acctSet)
+	sub := s.hub.register(p.Sub)
 	defer s.hub.unregister(sub)
 
 	ticker := time.NewTicker(30 * time.Second)
@@ -240,6 +219,9 @@ func (s *Server) handleEventSource(w http.ResponseWriter, r *http.Request) {
 		case evt, open := <-sub.ch:
 			if !open {
 				return
+			}
+			if _, err := s.db.GetAccountForPrincipal(r.Context(), evt.AccountID, p.Sub); err != nil {
+				continue
 			}
 			changedTypes := make(map[string]string, len(evt.Types))
 			for _, t := range evt.Types {

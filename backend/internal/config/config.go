@@ -49,6 +49,7 @@ type Config struct {
 	MailDomain         string
 	PublicJMAPBaseURL  string
 	PublicJMAPWSURL    string
+	WebOriginHost      string
 	ReservedLocalParts map[string]struct{}
 
 	// API Server
@@ -98,6 +99,7 @@ func Load() (Config, error) {
 		ZitadelAdminToken:         envOr("ZITADEL_ADMIN_TOKEN", ""),
 		PATCacheTTL:               envDuration("PAT_CACHE_TTL", 60*time.Second),
 		MailDomain:                strings.ToLower(envOr("MAIL_DOMAIN", "walnuts.dev")),
+		WebOriginHost:             envOr("WEB_ORIGIN_HOST", "mail.walnuts.dev"),
 		PublicJMAPBaseURL:         strings.TrimRight(envOr("PUBLIC_JMAP_BASE_URL", "https://jmap.walnuts.dev"), "/"),
 		PublicJMAPWSURL:           envOr("PUBLIC_JMAP_WS_URL", "wss://jmap.walnuts.dev/jmap/ws"),
 		ReservedLocalParts:        parseSet(defaultReservedLocalParts),
