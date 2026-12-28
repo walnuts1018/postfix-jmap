@@ -100,14 +100,17 @@ export function sanitizeEmailHtml(
     if (src.toLowerCase().startsWith("cid:")) {
       const cid = src.slice(4).trim();
       const mapped = options.cidMap?.[cid];
-      if (mapped) {
+      if (mapped && /^data:image\/(?:png|jpeg|gif|webp|avif);base64,/i.test(mapped)) {
         img.setAttribute("src", mapped);
       } else {
         img.removeAttribute("src");
       }
       continue;
     }
-    if (/^https?:/i.test(src) && !options.allowExternalImages) {
+    if (
+      !/^data:image\/(?:png|jpeg|gif|webp|avif);base64,/i.test(src) &&
+      !(options.allowExternalImages && /^(https?:)?\/\//i.test(src))
+    ) {
       hasBlockedImages = true;
       img.removeAttribute("src");
       img.setAttribute("alt", img.getAttribute("alt") || "Blocked image");
@@ -120,13 +123,16 @@ export function sanitizeEmailHtml(
   };
 }
 
-export function buildSandboxedSrcDoc(sanitizedBodyHtml: string): string {
+export function buildSandboxedSrcDoc(
+  sanitizedBodyHtml: string,
+  allowExternalImages = false,
+): string {
   return `<!doctype html>
 <html lang="ja">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: https: http:; style-src 'unsafe-inline';" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:${allowExternalImages ? " https: http:" : ""}; style-src 'unsafe-inline';" />
 <style>
   html, body {
     margin: 0;

@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { Download, Forward, Image as ImageIcon, Reply, Star, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -30,18 +31,45 @@ export function MessageView({
   const textPart = email?.textBody[0];
   const rawText = textPart?.partId ? email?.bodyValues[textPart.partId]?.value : undefined;
 
-  const cidMap = useMemo(() => {
-    const map: Record<string, string> = {};
-    if (!email) {
-      return map;
-    }
-    for (const att of email.attachments) {
-      if (att.cid && att.blobId) {
-        map[att.cid] = downloadBlobUrl(accountId, att.blobId, att.name ?? att.cid, att.type);
-      }
-    }
-    return map;
-  }, [accountId, email]);
+  const { data: cidMap = {} } = useQuery({
+    queryKey: ["inline-images", accountId, email?.id],
+    enabled: Boolean(email),
+    queryFn: async () => {
+      const entries = await Promise.all(
+        (email?.attachments ?? [])
+          .filter(
+            (att) =>
+              att.cid &&
+              att.blobId &&
+              att.size <= 5 * 1024 * 1024 &&
+              /^image\/(png|jpeg|gif|webp|avif)$/i.test(att.type),
+          )
+          .map(async (att) => {
+            try {
+              const response = await fetch(
+                downloadBlobUrl(accountId, att.blobId!, att.name ?? att.cid!, att.type),
+              );
+              if (!response.ok) return null;
+              const blob = await response.blob();
+              if (blob.size > 5 * 1024 * 1024) return null;
+              const data = await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => {
+                  if (typeof reader.result === "string") resolve(reader.result);
+                  else reject(new Error("Invalid image data"));
+                };
+                reader.onerror = () => reject(reader.error);
+                reader.readAsDataURL(new Blob([blob], { type: att.type }));
+              });
+              return [att.cid!, data] as const;
+            } catch {
+              return null;
+            }
+          }),
+      );
+      return Object.fromEntries(entries.filter((entry) => entry !== null));
+    },
+  });
 
   const sanitized = useMemo(() => {
     if (!rawHtml) {
@@ -143,7 +171,7 @@ export function MessageView({
             title={email.subject || "Message content"}
             sandbox="allow-popups allow-popups-to-escape-sandbox"
             referrerPolicy="no-referrer"
-            srcDoc={buildSandboxedSrcDoc(sanitized.html)}
+            srcDoc={buildSandboxedSrcDoc(sanitized.html, allowExternalImages)}
             className="size-full min-h-96 border-0 bg-surface"
           />
         ) : (
