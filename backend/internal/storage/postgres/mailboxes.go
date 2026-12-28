@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"slices"
 	"strings"
 
 	"github.com/gofrs/uuid/v5"
@@ -46,43 +45,25 @@ func (db *DB) ListMailboxes(ctx context.Context, accountID string, ids []string)
 		return nil, err
 	}
 
-	// Load active emails for the account along with their mailbox links to compute counts cleanly via bob.
-	activeEmails, err := models.Emails.Query(
-		models.SelectWhere.Emails.AccountID.EQ(acctUUID),
-		models.SelectWhere.Emails.DeletedModseq.IsNull(),
-		models.SelectThenLoad.Email.Mailboxes(),
-	).All(ctx, db.bobDB)
+	type counts struct{ totalEmails, unreadEmails, totalThreads, unreadThreads int }
+	stats := make(map[uuid.UUID]counts, len(mbs))
+	rows, err := db.pool.Query(ctx, `SELECT em.mailbox_id, COUNT(*), COUNT(*) FILTER (WHERE NOT ('$seen' = ANY(e.keywords))), COUNT(DISTINCT e.thread_id), COUNT(DISTINCT e.thread_id) FILTER (WHERE NOT ('$seen' = ANY(e.keywords))) FROM email_mailboxes em JOIN emails e ON e.id = em.email_id WHERE e.account_id = $1 AND e.deleted_modseq IS NULL GROUP BY em.mailbox_id`, acctUUID)
 	if err != nil {
 		return nil, err
 	}
-
-	type counts struct {
-		totalEmails   int
-		unreadEmails  int
-		totalThreads  map[uuid.UUID]struct{}
-		unreadThreads map[uuid.UUID]struct{}
-	}
-	stats := make(map[uuid.UUID]*counts, len(mbs))
-	for _, m := range mbs {
-		stats[m.ID] = &counts{
-			totalThreads:  make(map[uuid.UUID]struct{}),
-			unreadThreads: make(map[uuid.UUID]struct{}),
+	for rows.Next() {
+		var id uuid.UUID
+		var c counts
+		if err := rows.Scan(&id, &c.totalEmails, &c.unreadEmails, &c.totalThreads, &c.unreadThreads); err != nil {
+			rows.Close()
+			return nil, err
 		}
+		stats[id] = c
 	}
-	for _, e := range activeEmails {
-		seen := slices.Contains(e.Keywords, "$seen")
-		for _, mb := range e.R.Mailboxes {
-			c, ok := stats[mb.ID]
-			if !ok {
-				continue
-			}
-			c.totalEmails++
-			c.totalThreads[e.ThreadID] = struct{}{}
-			if !seen {
-				c.unreadEmails++
-				c.unreadThreads[e.ThreadID] = struct{}{}
-			}
-		}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return nil, err
 	}
 
 	out := make([]domain.Mailbox, 0, len(mbs))
@@ -110,8 +91,8 @@ func (db *DB) ListMailboxes(ctx context.Context, accountID string, ids []string)
 			SortOrder:     int(m.SortOrder),
 			TotalEmails:   c.totalEmails,
 			UnreadEmails:  c.unreadEmails,
-			TotalThreads:  len(c.totalThreads),
-			UnreadThreads: len(c.unreadThreads),
+			TotalThreads:  c.totalThreads,
+			UnreadThreads: c.unreadThreads,
 			CreatedModseq: m.CreatedModseq,
 			UpdatedModseq: m.UpdatedModseq,
 			DeletedModseq: dMod,
