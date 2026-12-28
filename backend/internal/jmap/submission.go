@@ -135,7 +135,7 @@ func (s *Server) submissionSet(ctx context.Context, p domain.Principal, args map
 			email := emails[0]
 
 			// Enforce that From matches the account address.
-			if len(email.From) > 0 && !strings.EqualFold(email.From[0].Email, acct.Address) {
+			if len(email.From) != 1 || !strings.EqualFold(email.From[0].Email, acct.Address) {
 				notCreated[clientID] = SetError{Type: "forbiddenFrom", Description: "From address must match account address"}
 				continue
 			}

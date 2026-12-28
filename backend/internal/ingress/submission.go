@@ -180,8 +180,8 @@ func (s *submissionSession) Data(r io.Reader) error {
 	if err != nil {
 		return err
 	}
-	parsed, _ := mailmime.Parse(raw)
-	if len(parsed.From) > 0 && !strings.EqualFold(parsed.From[0].Email, s.from) {
+	parsed, err := mailmime.Parse(raw)
+	if err != nil || len(parsed.From) != 1 || !strings.EqualFold(parsed.From[0].Email, s.from) {
 		return &smtp.SMTPError{
 			Code:         550,
 			EnhancedCode: smtp.EnhancedCode{5, 7, 1},
