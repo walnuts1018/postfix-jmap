@@ -150,6 +150,9 @@ func (c Config) ValidateAPI() error {
 	if c.ZitadelIssuer == "" {
 		errs = append(errs, errors.New("ZITADEL_ISSUER is required"))
 	}
+	if c.ZitadelProjectID == "" {
+		errs = append(errs, errors.New("ZITADEL_PROJECT_ID is required"))
+	}
 	return errors.Join(errs...)
 }
 
@@ -164,6 +167,9 @@ func (c Config) ValidateIngress() error {
 	}
 	if c.ZitadelIssuer == "" {
 		errs = append(errs, errors.New("ZITADEL_ISSUER is required"))
+	}
+	if c.ZitadelProjectID == "" {
+		errs = append(errs, errors.New("ZITADEL_PROJECT_ID is required"))
 	}
 	return errors.Join(errs...)
 }

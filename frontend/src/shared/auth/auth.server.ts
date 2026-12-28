@@ -128,7 +128,7 @@ export async function buildLoginRedirect(): Promise<{ url: string; cookie: strin
 
   const authUrl = client.buildAuthorizationUrl(config, {
     redirect_uri: redirectUri,
-    scope: "openid profile offline_access urn:zitadel:iam:org:project:roles",
+    scope: `openid profile offline_access urn:zitadel:iam:org:projects:roles urn:zitadel:iam:org:project:id:${getEnv("ZITADEL_PROJECT_ID")}:aud`,
     code_challenge: codeChallenge,
     code_challenge_method: "S256",
     state,

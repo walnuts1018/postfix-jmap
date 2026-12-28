@@ -28,6 +28,9 @@ func NewJWTVerifier(ctx context.Context, jwksURL, issuer, projectID string) (*JW
 	if jwksURL == "" {
 		return nil, errors.New("jwks URL is required")
 	}
+	if projectID == "" {
+		return nil, errors.New("project ID is required")
+	}
 	if issuer == "" {
 		return nil, errors.New("issuer is required")
 	}
@@ -51,6 +54,7 @@ func (v *JWTVerifier) Verify(tokenStr string) (domain.Principal, error) {
 	claims := jwt.MapClaims{}
 	opts := []jwt.ParserOption{
 		jwt.WithIssuer(v.issuer),
+		jwt.WithAudience(v.projectID),
 		jwt.WithExpirationRequired(),
 		jwt.WithValidMethods([]string{"RS256", "RS384", "RS512", "ES256", "ES384", "EdDSA"}),
 	}
@@ -65,6 +69,9 @@ func (v *JWTVerifier) Verify(tokenStr string) (domain.Principal, error) {
 	}
 
 	roles := extractRoles(claims, v.projectID)
+	if len(roles) == 0 {
+		return domain.Principal{}, errors.New("jwt missing project roles")
+	}
 	kind := domain.PrincipalHuman
 	if _, isSys := roles[domain.RoleMailSystemSender]; isSys {
 		if _, isHuman := roles[domain.RoleMailUser]; !isHuman {
@@ -84,10 +91,7 @@ func (v *JWTVerifier) Verify(tokenStr string) (domain.Principal, error) {
 
 func extractRoles(claims jwt.MapClaims, projectID string) map[string]struct{} {
 	roles := make(map[string]struct{})
-	claimKeys := []string{genericRolesClaim}
-	if projectID != "" {
-		claimKeys = append([]string{"urn:zitadel:iam:org:project:" + projectID + ":roles"}, claimKeys...)
-	}
+	claimKeys := []string{"urn:zitadel:iam:org:project:" + projectID + ":roles"}
 	for _, key := range claimKeys {
 		raw, ok := claims[key]
 		if !ok {
