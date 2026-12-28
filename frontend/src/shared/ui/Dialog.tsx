@@ -1,6 +1,7 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
 import { type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 
 import { cn } from "#/shared/lib";
 
@@ -15,6 +16,8 @@ export interface DialogProps {
 }
 
 export function Dialog({ open, onClose, title, children, className }: DialogProps) {
+  const { t } = useTranslation();
+
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
       <DialogPrimitive.Portal>
@@ -32,7 +35,7 @@ export function Dialog({ open, onClose, title, children, className }: DialogProp
               </DialogPrimitive.Title>
               <DialogPrimitive.Close
                 render={
-                  <Button variant="ghost" size="icon" aria-label="Close dialog">
+                  <Button variant="ghost" size="icon" aria-label={t("common.close")}>
                     <X className="size-4" aria-hidden="true" />
                   </Button>
                 }

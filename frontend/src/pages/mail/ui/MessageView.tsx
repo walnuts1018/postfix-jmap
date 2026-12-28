@@ -10,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { downloadBlobUrl, type JMAPAddress, type JMAPEmail } from "#/shared/api";
 import {
@@ -57,6 +58,8 @@ export function MessageView({
   onToggleRead,
   onDelete,
 }: MessageViewProps) {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage ?? i18n.language;
   const [allowImagesFor, setAllowImagesFor] = useState<string | null>(null);
   const allowExternalImages = email !== null && allowImagesFor === email.id;
 
@@ -114,7 +117,10 @@ export function MessageView({
 
   if (isLoading) {
     return (
-      <section aria-label="Loading message" className="flex h-full flex-col bg-surface p-6">
+      <section
+        aria-label={t("mail.loadingMessage")}
+        className="flex h-full flex-col bg-surface p-6"
+      >
         <div className="space-y-4 border-b border-border pb-5">
           <div className="h-6 w-2/3 animate-pulse rounded bg-surface-muted" />
           <div className="flex items-center gap-3">
@@ -137,13 +143,13 @@ export function MessageView({
   if (!email) {
     return (
       <section
-        aria-label="Message detail"
+        aria-label={t("mail.messageDetail")}
         className="flex h-full flex-col items-center justify-center gap-4 bg-canvas p-6 text-center"
       >
         <div className="flex size-11 items-center justify-center rounded-full bg-surface-muted text-ink-subtle">
           <Mail className="size-5" aria-hidden="true" />
         </div>
-        <p className="text-sm font-medium text-ink-muted">Select a message</p>
+        <p className="text-sm font-medium text-ink-muted">{t("mail.selectMessage")}</p>
         <div className="hidden flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-ink-subtle lg:flex">
           <span className="inline-flex items-center gap-1">
             <kbd className="rounded border border-border-strong bg-surface px-1.5 py-0.5 font-sans text-xs text-ink-muted">
@@ -152,31 +158,31 @@ export function MessageView({
             <kbd className="rounded border border-border-strong bg-surface px-1.5 py-0.5 font-sans text-xs text-ink-muted">
               K
             </kbd>
-            <span className="ml-0.5">Navigate</span>
+            <span className="ml-0.5">{t("mail.shortcuts.navigate")}</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
             <kbd className="rounded border border-border-strong bg-surface px-1.5 py-0.5 font-sans text-xs text-ink-muted">
               C
             </kbd>
-            Compose
+            {t("mail.shortcuts.compose")}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <kbd className="rounded border border-border-strong bg-surface px-1.5 py-0.5 font-sans text-xs text-ink-muted">
               R
             </kbd>
-            Reply
+            {t("mail.shortcuts.reply")}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <kbd className="rounded border border-border-strong bg-surface px-1.5 py-0.5 font-sans text-xs text-ink-muted">
               S
             </kbd>
-            Star
+            {t("mail.shortcuts.star")}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <kbd className="rounded border border-border-strong bg-surface px-1.5 py-0.5 font-sans text-xs text-ink-muted">
               #
             </kbd>
-            Trash
+            {t("mail.shortcuts.trash")}
           </span>
         </div>
       </section>
@@ -192,27 +198,27 @@ export function MessageView({
 
   return (
     <article
-      aria-label={email.subject || "Message"}
+      aria-label={email.subject || t("mail.messageDetail")}
       className="flex h-full min-h-0 flex-col bg-surface"
     >
       <header className="shrink-0 space-y-4 border-b border-border px-6 py-4">
         <div className="flex items-start justify-between gap-4">
           <h2 className="text-xl leading-snug font-semibold text-balance text-ink">
-            {email.subject || "(no subject)"}
+            {email.subject || t("common.noSubject")}
           </h2>
 
           <div
             role="toolbar"
-            aria-label="Message actions"
+            aria-label={t("mail.messageActions")}
             className="flex shrink-0 items-center gap-1"
           >
             <Button
               variant="ghost"
               size="icon"
-              aria-label={flagged ? "Remove star" : "Star message"}
+              aria-label={flagged ? t("mail.actions.unstar") : t("mail.actions.star")}
               aria-pressed={flagged}
               aria-keyshortcuts="s"
-              title={flagged ? "Remove star (S)" : "Star (S)"}
+              title={flagged ? t("mail.actions.unstarTitle") : t("mail.actions.starTitle")}
               onClick={() => onToggleFlag(email)}
             >
               <Star
@@ -224,8 +230,8 @@ export function MessageView({
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={seen ? "Mark as unread" : "Mark as read"}
-                title={seen ? "Mark as unread" : "Mark as read"}
+                aria-label={seen ? t("mail.actions.markUnread") : t("mail.actions.markRead")}
+                title={seen ? t("mail.actions.markUnread") : t("mail.actions.markRead")}
                 onClick={() => onToggleRead(email)}
               >
                 {seen ? (
@@ -238,9 +244,9 @@ export function MessageView({
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Reply"
+              aria-label={t("mail.actions.reply")}
               aria-keyshortcuts="r"
-              title="Reply (R)"
+              title={t("mail.actions.replyTitle")}
               onClick={() => onReply(email)}
             >
               <Reply className="size-4" aria-hidden="true" />
@@ -248,9 +254,9 @@ export function MessageView({
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Forward"
+              aria-label={t("mail.actions.forward")}
               aria-keyshortcuts="f"
-              title="Forward (F)"
+              title={t("mail.actions.forwardTitle")}
               onClick={() => onForward(email)}
             >
               <Forward className="size-4" aria-hidden="true" />
@@ -259,9 +265,9 @@ export function MessageView({
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Delete message"
+                aria-label={t("mail.actions.delete")}
                 aria-keyshortcuts="#"
-                title="Trash (#)"
+                title={t("mail.actions.trashTitle")}
                 disabled={isDeleting}
                 className="hover:bg-danger-soft hover:text-danger"
                 onClick={() => onDelete(email)}
@@ -282,21 +288,21 @@ export function MessageView({
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
               <span translate="no" className="truncate text-sm font-medium text-ink">
-                {fromStr || "(unknown)"}
+                {fromStr || t("common.unknown")}
               </span>
               <time
                 dateTime={email.receivedAt}
                 className="shrink-0 text-xs text-ink-subtle tabular-nums"
               >
-                {formatFullDateTime(email.receivedAt)}
+                {formatFullDateTime(email.receivedAt, locale)}
               </time>
             </div>
             <div translate="no" className="truncate text-xs text-ink-muted">
-              To {toStr || "—"}
+              {t("mail.headers.to")} {toStr || "—"}
             </div>
             {ccStr ? (
               <div translate="no" className="truncate text-xs text-ink-muted">
-                Cc {ccStr}
+                {t("mail.headers.cc")} {ccStr}
               </div>
             ) : null}
           </div>
@@ -307,10 +313,10 @@ export function MessageView({
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-accent-soft/60 px-6 py-2">
           <span className="flex items-center gap-2 text-xs font-medium text-ink-muted">
             <ImageIcon className="size-3.5 text-accent-ink" aria-hidden="true" />
-            External images blocked
+            {t("mail.externalImagesBlocked")}
           </span>
           <Button variant="secondary" size="sm" onClick={() => setAllowImagesFor(email.id)}>
-            Load images
+            {t("mail.loadImages")}
           </Button>
         </div>
       ) : null}
@@ -318,7 +324,7 @@ export function MessageView({
       <div className="pane-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
         {sanitized ? (
           <iframe
-            title={email.subject || "Message content"}
+            title={email.subject || t("mail.messageContent")}
             sandbox="allow-popups allow-popups-to-escape-sandbox"
             referrerPolicy="no-referrer"
             srcDoc={buildSandboxedSrcDoc(sanitized.html, allowExternalImages)}
@@ -341,13 +347,15 @@ export function MessageView({
                     href={downloadBlobUrl(
                       accountId,
                       att.blobId,
-                      att.name ?? "attachment",
+                      att.name ?? t("mail.attachmentFallback"),
                       att.type,
                     )}
                     className="inline-flex items-center gap-2 rounded-md border border-border-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors duration-150 hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
                     <Download className="size-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
-                    <span className="max-w-52 truncate">{att.name ?? "attachment"}</span>
+                    <span className="max-w-52 truncate">
+                      {att.name ?? t("mail.attachmentFallback")}
+                    </span>
                     <span className="shrink-0 text-ink-subtle tabular-nums">
                       {formatBytes(att.size)}
                     </span>

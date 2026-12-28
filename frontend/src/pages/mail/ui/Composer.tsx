@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 
 import {
   type MailAccount,
@@ -49,6 +50,7 @@ export function Composer({
   onClose,
   onSent,
 }: ComposerProps) {
+  const { t } = useTranslation();
   const [fromAccountId, setFromAccountId] = useState(defaultAccountId);
   const [to, setTo] = useState(initialTo);
   const [subject, setSubject] = useState(initialSubject);
@@ -56,7 +58,7 @@ export function Composer({
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [toError, setToError] = useState<string | null>(null);
-  const [draftStatus, setDraftStatus] = useState<string>("");
+  const [draftStatus, setDraftStatus] = useState<"idle" | "saved" | "failed">("idle");
   const [isDragging, setIsDragging] = useState(false);
 
   const draftIds = useRef<Record<string, string>>({});
@@ -109,9 +111,9 @@ export function Composer({
             attachments,
           });
           if (id) draftIds.current[account.id] = id;
-          setDraftStatus("Draft saved");
+          setDraftStatus("saved");
         })
-        .catch(() => setDraftStatus("Could not save draft"));
+        .catch(() => setDraftStatus("failed"));
     }, 3000);
     return () => window.clearTimeout(timerRef.current);
   }, [open, activeAccount, draftMailbox, to, subject, body, attachments]);
@@ -119,14 +121,14 @@ export function Composer({
   const sendMutation = useMutation({
     mutationFn: async () => {
       if (!activeAccount || !draftMailbox || !sentMailbox) {
-        throw new Error("Account mailboxes are not ready");
+        throw new Error(t("composer.mailboxesNotReady"));
       }
       const recipients = to
         .split(",")
         .map((s) => s.trim())
         .filter(Boolean);
       if (recipients.length === 0) {
-        throw new Error("Add at least one recipient");
+        throw new Error(t("composer.recipientRequired"));
       }
       sending.current = true;
       window.clearTimeout(timerRef.current);
@@ -155,7 +157,8 @@ export function Composer({
       setBody("");
       setAttachments([]);
       setError(null);
-      setDraftStatus("");
+      setToError(null);
+      setDraftStatus("idle");
       onSent();
       onClose();
     },
@@ -178,7 +181,7 @@ export function Composer({
           { blobId: uploaded.blobId, name: file.name, type: uploaded.type, size: uploaded.size },
         ]);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Upload failed");
+        setError(err instanceof Error ? err.message : t("composer.uploadFailed"));
       }
     }
   }
@@ -210,7 +213,7 @@ export function Composer({
       .map((s) => s.trim())
       .filter(Boolean);
     if (recipients.length === 0) {
-      setToError("Add at least one recipient");
+      setToError(t("composer.recipientRequired"));
       return;
     }
     setToError(null);
@@ -230,8 +233,15 @@ export function Composer({
     }
   }
 
+  const draftStatusText =
+    draftStatus === "saved"
+      ? t("composer.draftSaved")
+      : draftStatus === "failed"
+        ? t("composer.draftSaveFailed")
+        : "";
+
   return (
-    <Dialog open={open} onClose={onClose} title="Compose" className="max-w-2xl">
+    <Dialog open={open} onClose={onClose} title={t("composer.title")} className="max-w-2xl">
       <div
         onDragEnter={handleDragEnter}
         onDragOver={(e) => e.preventDefault()}
@@ -246,7 +256,7 @@ export function Composer({
           <div className="space-y-3">
             <div className="grid grid-cols-1 items-center gap-1 sm:grid-cols-[4.5rem_1fr] sm:gap-3">
               <label htmlFor={fromId} className="text-xs font-medium text-ink-muted">
-                From
+                {t("composer.from")}
               </label>
               <select
                 id={fromId}
@@ -267,7 +277,7 @@ export function Composer({
 
             <div className="grid grid-cols-1 items-start gap-1 sm:grid-cols-[4.5rem_1fr] sm:gap-3">
               <label htmlFor={toId} className="text-xs font-medium text-ink-muted sm:pt-2.5">
-                To
+                {t("composer.to")}
               </label>
               <div className="space-y-1">
                 <Input
@@ -280,7 +290,7 @@ export function Composer({
                     setTo(e.target.value);
                     if (toError) setToError(null);
                   }}
-                  placeholder="name@example.com"
+                  placeholder={t("composer.toPlaceholder")}
                   autoComplete="off"
                   autoCorrect="off"
                   autoCapitalize="none"
@@ -299,21 +309,21 @@ export function Composer({
 
             <div className="grid grid-cols-1 items-center gap-1 sm:grid-cols-[4.5rem_1fr] sm:gap-3">
               <label htmlFor={subjId} className="text-xs font-medium text-ink-muted">
-                Subject
+                {t("composer.subject")}
               </label>
               <Input
                 id={subjId}
                 type="text"
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
-                placeholder="Subject"
+                placeholder={t("composer.subjectPlaceholder")}
               />
             </div>
           </div>
 
           <div>
             <label htmlFor={bodyId} className="sr-only">
-              Message
+              {t("composer.message")}
             </label>
             <textarea
               id={bodyId}
@@ -321,7 +331,7 @@ export function Composer({
               onChange={(e) => setBody(e.target.value)}
               onKeyDown={handleBodyKeyDown}
               rows={10}
-              placeholder="Write a message"
+              placeholder={t("composer.messagePlaceholder")}
               className="min-h-48 w-full resize-y rounded-md border border-border-strong bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-ink-subtle focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent"
             />
           </div>
@@ -339,7 +349,7 @@ export function Composer({
                   </span>
                   <button
                     type="button"
-                    aria-label={`Remove ${att.name}`}
+                    aria-label={t("composer.removeAttachment", { name: att.name })}
                     onClick={() =>
                       setAttachments((prev) => prev.filter((item) => item.blobId !== att.blobId))
                     }
@@ -362,7 +372,7 @@ export function Composer({
             <div className="flex items-center gap-3">
               <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent hover:bg-surface-muted">
                 <Paperclip className="size-3.5" aria-hidden="true" />
-                Attach
+                {t("composer.attach")}
                 <input
                   type="file"
                   multiple
@@ -371,13 +381,13 @@ export function Composer({
                 />
               </label>
               <span aria-live="polite" className="text-xs text-ink-subtle">
-                {draftStatus}
+                {draftStatusText}
               </span>
             </div>
 
             <div className="flex items-center gap-2">
               <Button variant="secondary" onClick={onClose}>
-                Cancel
+                {t("common.cancel")}
               </Button>
               <Button type="submit" variant="primary" disabled={sendMutation.isPending}>
                 {sendMutation.isPending ? (
@@ -385,7 +395,7 @@ export function Composer({
                 ) : (
                   <Send className="size-3.5" aria-hidden="true" />
                 )}
-                {sendMutation.isPending ? "Sending…" : "Send"}
+                {sendMutation.isPending ? t("composer.sending") : t("composer.send")}
               </Button>
             </div>
           </div>

@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Eye, LogOut, MailPlus, Trash2, UserPlus, Users } from "lucide-react";
-import { type SyntheticEvent, useId, useState } from "react";
+import { type SyntheticEvent, useEffect, useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import {
   createAccount,
@@ -13,15 +14,9 @@ import {
   updateAccount,
   upsertAccountGrant,
 } from "#/shared/api";
+import { LanguageSwitcher } from "#/shared/i18n";
 import { cn, formatBytes } from "#/shared/lib";
 import { AlertDialog, Badge, Button, Input } from "#/shared/ui";
-
-const ROLE_LABELS: Record<MailAccount["role"], string> = {
-  owner: "Owner",
-  delegate: "Delegate",
-  read_only: "Read-only",
-  sender_only: "Sender only",
-};
 
 function quotaPercent(used: number, total: number): number {
   if (total <= 0) {
@@ -31,6 +26,7 @@ function quotaPercent(used: number, total: number): number {
 }
 
 export function AccountsPage() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MailAccount | null>(null);
@@ -51,6 +47,10 @@ export function AccountsPage() {
   const roleId = useId();
   const issueHeadingId = useId();
   const shareHeadingId = useId();
+
+  useEffect(() => {
+    document.title = t("accounts.pageTitle");
+  }, [t]);
 
   const accountsQuery = useQuery({ queryKey: ["accounts"], queryFn: listAccounts });
   const accounts = accountsQuery.data ?? [];
@@ -141,23 +141,26 @@ export function AccountsPage() {
   return (
     <div className="min-h-dvh bg-canvas">
       <header className="sticky top-0 z-10 border-b border-border bg-surface">
-        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex items-center gap-2.5">
             <Link
               to="/"
               className="inline-flex size-8 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              aria-label="Back to mail"
+              aria-label={t("accounts.backToMail")}
             >
               <ArrowLeft className="size-4" aria-hidden="true" />
             </Link>
-            <h1 className="text-lg font-semibold text-balance text-ink">Accounts</h1>
+            <h1 className="text-lg font-semibold text-balance text-ink">{t("accounts.heading")}</h1>
           </div>
-          <form method="post" action="/auth/logout">
-            <Button type="submit" variant="secondary" size="sm">
-              <LogOut className="size-3.5" aria-hidden="true" />
-              Sign out
-            </Button>
-          </form>
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher />
+            <form method="post" action="/auth/logout">
+              <Button type="submit" variant="secondary" size="sm">
+                <LogOut className="size-3.5" aria-hidden="true" />
+                {t("common.signOut")}
+              </Button>
+            </form>
+          </div>
         </div>
       </header>
 
@@ -168,9 +171,9 @@ export function AccountsPage() {
               role="alert"
               className="space-y-2 rounded-xl border border-border bg-surface p-4 text-sm text-ink-muted"
             >
-              <p>Could not load accounts.</p>
+              <p>{t("accounts.couldNotLoadAccounts")}</p>
               <Button size="sm" onClick={() => void accountsQuery.refetch()}>
-                Try again
+                {t("common.tryAgain")}
               </Button>
             </div>
           ) : accountsQuery.isPending ? (
@@ -214,14 +217,14 @@ export function AccountsPage() {
                           {acct.address}
                         </span>
                         <Badge variant={active ? "accent" : "neutral"}>
-                          {ROLE_LABELS[acct.role]}
+                          {t(`roles.${acct.role}`)}
                         </Badge>
                       </div>
                       <div className="flex items-center gap-3">
                         <progress
                           value={percent}
                           max={100}
-                          aria-label={`Storage used for ${acct.address}`}
+                          aria-label={t("accounts.storageUsed", { address: acct.address })}
                           className="h-1.5 flex-1"
                         />
                         <span className="shrink-0 text-xs text-ink-subtle tabular-nums">
@@ -241,11 +244,11 @@ export function AccountsPage() {
             className="space-y-3 rounded-xl border border-border bg-surface p-4"
           >
             <h2 id={issueHeadingId} className="text-sm font-semibold text-ink">
-              Issue address
+              {t("accounts.issueAddress")}
             </h2>
             <div className="space-y-1.5">
               <label htmlFor={localId} className="block text-xs font-medium text-ink-muted">
-                Address
+                {t("accounts.address")}
               </label>
               <div className="flex items-center gap-2">
                 <Input
@@ -255,25 +258,27 @@ export function AccountsPage() {
                     setLocalPart(e.target.value);
                     if (createError) setCreateError(null);
                   }}
-                  placeholder="name"
+                  placeholder={t("accounts.localPartPlaceholder")}
                   autoComplete="off"
                   autoCorrect="off"
                   autoCapitalize="none"
                   spellCheck={false}
                   required
                 />
-                <span className="shrink-0 text-sm text-ink-muted">@walnuts.dev</span>
+                <span translate="no" className="shrink-0 text-sm text-ink-muted">
+                  @walnuts.dev
+                </span>
               </div>
             </div>
             <div className="space-y-1.5">
               <label htmlFor={nameId} className="block text-xs font-medium text-ink-muted">
-                Display name
+                {t("accounts.displayName")}
               </label>
               <Input
                 id={nameId}
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Walnuts"
+                placeholder={t("accounts.displayNamePlaceholder")}
                 autoComplete="name"
               />
             </div>
@@ -284,7 +289,7 @@ export function AccountsPage() {
             ) : null}
             <Button type="submit" variant="primary" size="sm" disabled={createMutation.isPending}>
               <MailPlus className="size-4" aria-hidden="true" />
-              {createMutation.isPending ? "Issuing…" : "Issue address"}
+              {createMutation.isPending ? t("accounts.issuing") : t("accounts.issueAddress")}
             </Button>
           </form>
         </section>
@@ -298,7 +303,7 @@ export function AccountsPage() {
                     {selected.address}
                   </h2>
                   <div className="flex items-center gap-2 text-xs text-ink-subtle tabular-nums">
-                    <Badge variant="accent">{ROLE_LABELS[selected.role]}</Badge>
+                    <Badge variant="accent">{t(`roles.${selected.role}`)}</Badge>
                     <span>
                       {formatBytes(selected.usedBytes)} / {formatBytes(selected.quotaBytes)}
                     </span>
@@ -308,7 +313,7 @@ export function AccountsPage() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label="Delete address"
+                    aria-label={t("accounts.deleteAddress")}
                     className="hover:bg-danger-soft hover:text-danger"
                     onClick={() => {
                       setDeleteError(null);
@@ -337,7 +342,7 @@ export function AccountsPage() {
                         htmlFor={`rename-${selected.id}`}
                         className="block text-xs font-medium text-ink-muted"
                       >
-                        Display name
+                        {t("accounts.displayName")}
                       </label>
                       <Input
                         key={selected.id}
@@ -350,7 +355,7 @@ export function AccountsPage() {
                       />
                     </div>
                     <Button type="submit" variant="secondary" disabled={renameMutation.isPending}>
-                      {renameMutation.isPending ? "Saving…" : "Save"}
+                      {renameMutation.isPending ? t("common.saving") : t("common.save")}
                     </Button>
                   </div>
                   {renameError ? (
@@ -360,7 +365,7 @@ export function AccountsPage() {
                   ) : null}
                   {renameSavedFor === selected.id ? (
                     <p aria-live="polite" className="text-xs text-ink-subtle">
-                      Saved
+                      {t("common.saved")}
                     </p>
                   ) : null}
                 </form>
@@ -368,8 +373,8 @@ export function AccountsPage() {
                 <p className="flex items-center gap-2 border-t border-border pt-4 text-xs text-ink-muted">
                   <Eye className="size-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
                   {selected.role === "read_only"
-                    ? "You can read messages on this address"
-                    : "You can access this shared address"}
+                    ? t("accounts.readOnlyNotice")
+                    : t("accounts.delegateNotice")}
                 </p>
               )}
             </div>
@@ -377,7 +382,7 @@ export function AccountsPage() {
             {selected.role === "owner" ? (
               <div className="space-y-4 rounded-xl border border-border bg-surface p-5">
                 <h2 id={shareHeadingId} className="text-sm font-semibold text-ink">
-                  Sharing
+                  {t("accounts.sharing")}
                 </h2>
                 <form
                   onSubmit={handleGrant}
@@ -386,7 +391,7 @@ export function AccountsPage() {
                 >
                   <div className="min-w-44 flex-1 space-y-1.5">
                     <label htmlFor={subId} className="block text-xs font-medium text-ink-muted">
-                      ZITADEL sub
+                      {t("accounts.zitadelSub")}
                     </label>
                     <Input
                       id={subId}
@@ -405,7 +410,7 @@ export function AccountsPage() {
                   </div>
                   <div className="space-y-1.5">
                     <label htmlFor={roleId} className="block text-xs font-medium text-ink-muted">
-                      Role
+                      {t("accounts.role")}
                     </label>
                     <select
                       id={roleId}
@@ -415,13 +420,13 @@ export function AccountsPage() {
                       }
                       className="h-9 rounded-md border border-border-strong bg-surface px-3 text-sm text-ink focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent"
                     >
-                      <option value="delegate">Delegate</option>
-                      <option value="read_only">Read-only</option>
+                      <option value="delegate">{t("roles.delegate")}</option>
+                      <option value="read_only">{t("roles.read_only")}</option>
                     </select>
                   </div>
                   <Button type="submit" variant="secondary" disabled={grantMutation.isPending}>
                     <UserPlus className="size-4" aria-hidden="true" />
-                    Share
+                    {t("accounts.share")}
                   </Button>
                 </form>
 
@@ -433,15 +438,15 @@ export function AccountsPage() {
 
                 {grantsQuery.isError ? (
                   <div role="alert" className="space-y-2 text-sm text-ink-muted">
-                    <p>Could not load sharing permissions.</p>
+                    <p>{t("accounts.couldNotLoadGrants")}</p>
                     <Button size="sm" onClick={() => void grantsQuery.refetch()}>
-                      Try again
+                      {t("common.tryAgain")}
                     </Button>
                   </div>
                 ) : (grantsQuery.data ?? []).length === 0 ? (
                   <div className="flex items-center gap-2 rounded-lg bg-surface-muted px-3 py-2.5 text-xs text-ink-muted">
                     <Users className="size-3.5 text-ink-subtle" aria-hidden="true" />
-                    Only you can access this address
+                    {t("accounts.onlyYouAccess")}
                   </div>
                 ) : (
                   <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
@@ -454,12 +459,12 @@ export function AccountsPage() {
                           {g.zitadelSub}
                         </span>
                         <div className="flex shrink-0 items-center gap-2">
-                          <Badge>{ROLE_LABELS[g.role]}</Badge>
+                          <Badge>{t(`roles.${g.role}`)}</Badge>
                           {g.role !== "owner" ? (
                             <Button
                               variant="ghost"
                               size="icon"
-                              aria-label={`Revoke ${g.zitadelSub}`}
+                              aria-label={t("accounts.revoke", { sub: g.zitadelSub })}
                               className="size-7 hover:bg-danger-soft hover:text-danger"
                               onClick={() =>
                                 revokeMutation.mutate({ accountId: selected.id, sub: g.zitadelSub })
@@ -482,13 +487,10 @@ export function AccountsPage() {
       <AlertDialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
-        title="Delete address"
-        description={
-          <>
-            Deleting <strong className="font-medium text-ink">{deleteTarget?.address}</strong>{" "}
-            permanently reserves the address and disables access.
-          </>
-        }
+        title={t("accounts.deleteAddress")}
+        description={t("accounts.deleteConfirmDescription", {
+          address: deleteTarget?.address ?? "",
+        })}
       >
         {deleteError ? (
           <p role="alert" className="text-xs font-medium text-danger">
@@ -497,14 +499,14 @@ export function AccountsPage() {
         ) : null}
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={() => setDeleteTarget(null)}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button
             variant="danger"
             disabled={deleteMutation.isPending}
             onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
           >
-            {deleteMutation.isPending ? "Deleting…" : "Delete address"}
+            {deleteMutation.isPending ? t("common.deleting") : t("accounts.deleteAddress")}
           </Button>
         </div>
       </AlertDialog>

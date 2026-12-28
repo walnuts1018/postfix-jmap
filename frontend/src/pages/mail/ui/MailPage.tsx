@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, LogOut, Mail, MailPlus, Menu, PenSquare, Settings } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import {
   type EmailQueryFilter,
@@ -13,6 +14,7 @@ import {
   queryEmails,
   updateEmailKeywords,
 } from "#/shared/api";
+import { LanguageSwitcher } from "#/shared/i18n";
 import { Button } from "#/shared/ui";
 
 import { AccountSwitcher } from "./AccountSwitcher.tsx";
@@ -23,6 +25,7 @@ import { MessageView } from "./MessageView.tsx";
 import { type ListFilterMode, ThreadList } from "./ThreadList.tsx";
 
 export function MailPage() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [selectedAccountId, setSelectedAccountId] = useState<string>("");
   const [selectedMailboxId, setSelectedMailboxId] = useState<string | null>(null);
@@ -275,9 +278,9 @@ export function MailPage() {
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-canvas p-6 text-center">
         <p role="alert" className="text-sm font-medium text-ink">
-          Could not load accounts.
+          {t("mail.couldNotLoadAccounts")}
         </p>
-        <Button onClick={() => void accountsQuery.refetch()}>Try again</Button>
+        <Button onClick={() => void accountsQuery.refetch()}>{t("common.tryAgain")}</Button>
       </main>
     );
   }
@@ -288,11 +291,14 @@ export function MailPage() {
         <div className="flex size-12 items-center justify-center rounded-xl bg-accent-soft text-accent">
           <Mail className="size-6" aria-hidden="true" />
         </div>
-        <h1 className="text-xl font-semibold text-balance text-ink">walnuts-mail</h1>
+        <h1 translate="no" className="text-xl font-semibold text-balance text-ink">
+          {t("common.appName")}
+        </h1>
         <Button variant="primary" onClick={() => setCreateOpen(true)}>
           <MailPlus className="size-4" aria-hidden="true" />
-          Issue address
+          {t("mail.issueAddress")}
         </Button>
+        <LanguageSwitcher />
         <CreateAccountDialog
           open={createOpen}
           onClose={() => setCreateOpen(false)}
@@ -313,14 +319,14 @@ export function MailPage() {
               <Mail className="size-3.5" aria-hidden="true" />
             </span>
             <h1 translate="no" className="text-sm font-semibold text-ink">
-              walnuts-mail
+              {t("common.appName")}
             </h1>
           </div>
           <Button
             variant="ghost"
             size="icon"
             className="md:hidden"
-            aria-label="Back to messages"
+            aria-label={t("mail.backToMessages")}
             onClick={() => setMobilePanel("messages")}
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
@@ -338,7 +344,7 @@ export function MailPage() {
             }}
           >
             <PenSquare className="size-4" aria-hidden="true" />
-            Compose
+            {t("mail.compose")}
           </Button>
         </div>
 
@@ -355,9 +361,9 @@ export function MailPage() {
 
         {mailboxesQuery.isError ? (
           <div role="alert" className="space-y-2 p-3 text-sm text-ink-muted">
-            <p>Could not load folders.</p>
+            <p>{t("mail.couldNotLoadFolders")}</p>
             <Button size="sm" onClick={() => void mailboxesQuery.refetch()}>
-              Try again
+              {t("common.tryAgain")}
             </Button>
           </div>
         ) : (
@@ -372,25 +378,28 @@ export function MailPage() {
           />
         )}
 
-        <div className="flex shrink-0 items-center justify-between gap-1 border-t border-border px-2.5 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-          <Link
-            to="/accounts"
-            className="inline-flex items-center gap-2 rounded-md px-2 py-1.5 text-xs font-medium text-ink-muted transition-colors duration-150 hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            <Settings className="size-3.5" aria-hidden="true" />
-            Accounts
-          </Link>
-          <form method="post" action="/auth/logout">
-            <Button
-              type="submit"
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2 text-xs text-ink-muted"
+        <div className="shrink-0 space-y-2 border-t border-border px-2.5 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          <div className="flex items-center justify-between gap-1">
+            <Link
+              to="/accounts"
+              className="inline-flex items-center gap-2 rounded-md px-2 py-1.5 text-xs font-medium text-ink-muted transition-colors duration-150 hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              <LogOut className="size-3.5" aria-hidden="true" />
-              Sign out
-            </Button>
-          </form>
+              <Settings className="size-3.5" aria-hidden="true" />
+              {t("mail.accounts")}
+            </Link>
+            <form method="post" action="/auth/logout">
+              <Button
+                type="submit"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs text-ink-muted"
+              >
+                <LogOut className="size-3.5" aria-hidden="true" />
+                {t("common.signOut")}
+              </Button>
+            </form>
+          </div>
+          <LanguageSwitcher className="w-full justify-between px-1" />
         </div>
       </aside>
 
@@ -402,14 +411,19 @@ export function MailPage() {
             variant="ghost"
             size="sm"
             onClick={() => setMobilePanel("folders")}
-            aria-label="Open folders"
+            aria-label={t("mail.openFolders")}
           >
             <Menu className="size-4" aria-hidden="true" />
             <span className="truncate font-semibold text-ink">
-              {activeMailbox?.name ?? "Folders"}
+              {activeMailbox?.name ?? t("mail.folders")}
             </span>
           </Button>
-          <Button variant="ghost" size="icon" aria-label="Compose" onClick={() => openCompose()}>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("mail.compose")}
+            onClick={() => openCompose()}
+          >
             <PenSquare className="size-4" aria-hidden="true" />
           </Button>
         </div>
@@ -419,14 +433,14 @@ export function MailPage() {
             role="alert"
             className="flex h-full flex-col items-center justify-center gap-3 border-r border-border bg-surface p-6 text-center text-sm text-ink-muted"
           >
-            <p>Could not load messages.</p>
+            <p>{t("mail.couldNotLoadMessages")}</p>
             <Button size="sm" onClick={() => void emailsQuery.refetch()}>
-              Try again
+              {t("common.tryAgain")}
             </Button>
           </div>
         ) : !mailboxesQuery.isError ? (
           <ThreadList
-            folderName={activeMailbox?.name ?? "Messages"}
+            folderName={activeMailbox?.name ?? t("mail.messages")}
             emails={emails}
             isLoading={emailsQuery.isLoading || mailboxesQuery.isLoading}
             isFetching={emailsQuery.isFetching}
@@ -451,7 +465,7 @@ export function MailPage() {
         <div className="flex h-12 shrink-0 items-center border-b border-border bg-surface px-2 lg:hidden">
           <Button variant="ghost" size="sm" onClick={() => setMobilePanel("messages")}>
             <ArrowLeft className="size-4" aria-hidden="true" />
-            <span>{activeMailbox?.name ?? "Messages"}</span>
+            <span>{activeMailbox?.name ?? t("mail.messages")}</span>
           </Button>
         </div>
 
@@ -460,9 +474,9 @@ export function MailPage() {
             role="alert"
             className="flex h-full flex-col items-center justify-center gap-3 bg-surface p-6 text-center text-sm text-ink-muted"
           >
-            <p>Could not load message.</p>
+            <p>{t("mail.couldNotLoadMessage")}</p>
             <Button size="sm" onClick={() => void detailQuery.refetch()}>
-              Try again
+              {t("common.tryAgain")}
             </Button>
           </div>
         ) : (

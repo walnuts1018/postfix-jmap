@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Eye, Plus, Settings } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import type { MailAccount } from "#/shared/api";
 
@@ -19,23 +20,25 @@ export function AccountSwitcher({
   onSelect,
   onOpenCreate,
 }: AccountSwitcherProps) {
+  const { t } = useTranslation();
+
   return (
     <div className="flex flex-col gap-1.5 border-b border-border px-2.5 py-3">
       <div className="flex items-center justify-between px-1.5">
-        <span className="text-xs font-medium text-ink-subtle">Accounts</span>
+        <span className="text-xs font-medium text-ink-subtle">{t("mail.accounts")}</span>
         <div className="flex items-center gap-0.5">
           <Button
             variant="ghost"
             size="icon"
             className="size-7"
-            aria-label="Issue address"
+            aria-label={t("mail.issueAddress")}
             onClick={onOpenCreate}
           >
             <Plus className="size-3.5" aria-hidden="true" />
           </Button>
           <Link
             to="/accounts"
-            aria-label="Account settings"
+            aria-label={t("mail.accountSettings")}
             className="inline-flex size-7 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             <Settings className="size-3.5" aria-hidden="true" />
@@ -72,7 +75,10 @@ export function AccountSwitcher({
                   </span>
                 </span>
                 {acct.role === "read_only" ? (
-                  <Eye className="size-3.5 shrink-0 text-ink-subtle" aria-label="Read-only" />
+                  <>
+                    <Eye className="size-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+                    <span className="sr-only">{t("mail.readOnly")}</span>
+                  </>
                 ) : null}
               </button>
             </li>

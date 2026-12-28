@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type SyntheticEvent, useId, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import { createAccount, type MailAccount } from "#/shared/api";
 import { Button, Dialog, Input } from "#/shared/ui";
@@ -11,6 +12,7 @@ export interface CreateAccountDialogProps {
 }
 
 export function CreateAccountDialog({ open, onClose, onCreated }: CreateAccountDialogProps) {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [localPart, setLocalPart] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -38,7 +40,7 @@ export function CreateAccountDialog({ open, onClose, onCreated }: CreateAccountD
   function handleSubmit(e: SyntheticEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!localPart.trim()) {
-      setError("Enter a local part");
+      setError(t("createAccount.localPartRequired"));
       return;
     }
     setError(null);
@@ -46,11 +48,11 @@ export function CreateAccountDialog({ open, onClose, onCreated }: CreateAccountD
   }
 
   return (
-    <Dialog open={open} onClose={onClose} title="Issue address">
+    <Dialog open={open} onClose={onClose} title={t("createAccount.title")}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor={localId} className="mb-1.5 block text-xs font-medium text-ink-muted">
-            Address
+            {t("createAccount.address")}
           </label>
           <div className="flex items-center gap-2">
             <Input
@@ -61,7 +63,7 @@ export function CreateAccountDialog({ open, onClose, onCreated }: CreateAccountD
                 setLocalPart(e.target.value);
                 if (error) setError(null);
               }}
-              placeholder="name"
+              placeholder={t("createAccount.localPartPlaceholder")}
               autoComplete="off"
               autoCorrect="off"
               autoCapitalize="none"
@@ -70,7 +72,9 @@ export function CreateAccountDialog({ open, onClose, onCreated }: CreateAccountD
               aria-invalid={error ? "true" : undefined}
               aria-describedby={error ? errId : undefined}
             />
-            <span className="shrink-0 text-sm text-ink-muted">@walnuts.dev</span>
+            <span translate="no" className="shrink-0 text-sm text-ink-muted">
+              @walnuts.dev
+            </span>
           </div>
           {error ? (
             <p id={errId} role="alert" className="mt-1.5 text-xs font-medium text-danger">
@@ -81,24 +85,24 @@ export function CreateAccountDialog({ open, onClose, onCreated }: CreateAccountD
 
         <div>
           <label htmlFor={nameId} className="mb-1.5 block text-xs font-medium text-ink-muted">
-            Display name
+            {t("createAccount.displayName")}
           </label>
           <Input
             id={nameId}
             name="displayName"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
-            placeholder="Walnuts"
+            placeholder={t("createAccount.displayNamePlaceholder")}
             autoComplete="name"
           />
         </div>
 
         <div className="flex justify-end gap-2 border-t border-border pt-3">
           <Button variant="secondary" onClick={onClose}>
-            Cancel
+            {t("common.cancel")}
           </Button>
           <Button type="submit" variant="primary" disabled={mutation.isPending}>
-            {mutation.isPending ? "Issuing…" : "Issue address"}
+            {mutation.isPending ? t("createAccount.issuing") : t("createAccount.submit")}
           </Button>
         </div>
       </form>

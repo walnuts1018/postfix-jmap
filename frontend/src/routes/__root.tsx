@@ -1,10 +1,16 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 
 import { QueryProvider } from "#/app/QueryProvider.tsx";
+import { I18nProvider } from "#/shared/i18n";
+import { getInitialLocale } from "#/shared/i18n/server.ts";
 
 import "#/app/styles/global.css";
 
 export const Route = createRootRoute({
+  beforeLoad: async () => {
+    const initialLocale = await getInitialLocale();
+    return { initialLocale };
+  },
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -18,15 +24,19 @@ export const Route = createRootRoute({
 });
 
 function RootComponent() {
+  const { initialLocale } = Route.useRouteContext();
+
   return (
-    <html lang="en">
+    <html lang={initialLocale}>
       <head>
         <HeadContent />
       </head>
       <body>
-        <QueryProvider>
-          <Outlet />
-        </QueryProvider>
+        <I18nProvider initialLocale={initialLocale}>
+          <QueryProvider>
+            <Outlet />
+          </QueryProvider>
+        </I18nProvider>
         <Scripts />
       </body>
     </html>

@@ -1,4 +1,5 @@
 import { Inbox, Paperclip, RefreshCw, Search, Star, X } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import type { JMAPEmail } from "#/shared/api";
 
@@ -22,12 +23,7 @@ export interface ThreadListProps {
   onSelect: (email: JMAPEmail) => void;
 }
 
-const FILTER_OPTIONS: Array<{ value: ListFilterMode; label: string }> = [
-  { value: "all", label: "All" },
-  { value: "unread", label: "Unread" },
-  { value: "flagged", label: "Starred" },
-  { value: "attachment", label: "Files" },
-];
+const FILTER_OPTIONS: ListFilterMode[] = ["all", "unread", "flagged", "attachment"];
 
 export function ThreadList({
   folderName,
@@ -43,11 +39,13 @@ export function ThreadList({
   onRefresh,
   onSelect,
 }: ThreadListProps) {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.resolvedLanguage ?? i18n.language;
   const hasFilters = Boolean(searchQuery.trim()) || filterMode !== "all";
 
   return (
     <section
-      aria-label="Messages"
+      aria-label={t("mail.messages")}
       className="flex h-full min-h-0 flex-col border-r border-border bg-surface"
     >
       <div className="shrink-0 space-y-2.5 border-b border-border px-3 pt-3 pb-2.5">
@@ -63,8 +61,8 @@ export function ThreadList({
               variant="ghost"
               size="icon"
               className="size-7"
-              aria-label="Refresh messages"
-              title="Refresh"
+              aria-label={t("mail.refreshMessages")}
+              title={t("mail.refresh")}
               onClick={onRefresh}
             >
               <RefreshCw
@@ -85,8 +83,8 @@ export function ThreadList({
             name="search"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search mail…"
-            aria-label="Search mail"
+            placeholder={t("mail.searchPlaceholder")}
+            aria-label={t("mail.searchLabel")}
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="none"
@@ -96,7 +94,7 @@ export function ThreadList({
           {searchQuery ? (
             <button
               type="button"
-              aria-label="Clear search"
+              aria-label={t("mail.clearSearch")}
               onClick={() => onSearchChange("")}
               className="absolute top-1/2 right-1.5 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-ink-subtle transition-colors duration-150 hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
             >
@@ -106,21 +104,21 @@ export function ThreadList({
         </search>
 
         <fieldset className="flex flex-wrap items-center gap-1 border-0 p-0">
-          <legend className="sr-only">Filter messages</legend>
-          {FILTER_OPTIONS.map((opt) => (
+          <legend className="sr-only">{t("mail.filterLabel")}</legend>
+          {FILTER_OPTIONS.map((value) => (
             <button
-              key={opt.value}
+              key={value}
               type="button"
-              onClick={() => onFilterModeChange(opt.value)}
-              aria-pressed={filterMode === opt.value}
+              onClick={() => onFilterModeChange(value)}
+              aria-pressed={filterMode === value}
               className={cn(
                 "cursor-pointer rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                filterMode === opt.value
+                filterMode === value
                   ? "bg-accent-soft text-accent-ink"
                   : "text-ink-muted hover:bg-surface-muted hover:text-ink",
               )}
             >
-              {opt.label}
+              {t(`mail.filters.${value}`)}
             </button>
           ))}
         </fieldset>
@@ -149,11 +147,11 @@ export function ThreadList({
               <Inbox className="size-5" aria-hidden="true" />
             </div>
             <p className="text-sm text-ink-muted">
-              {hasFilters ? "No matching messages" : "No messages"}
+              {hasFilters ? t("mail.noMatchingMessages") : t("mail.noMessages")}
             </p>
             {hasFilters ? (
               <Button variant="secondary" size="sm" onClick={onClearFilters}>
-                Clear filters
+                {t("mail.clearFilters")}
               </Button>
             ) : null}
           </div>
@@ -163,7 +161,7 @@ export function ThreadList({
               const unread = !email.keywords["$seen"];
               const flagged = Boolean(email.keywords["$flagged"]);
               const selected = selectedEmailId === email.id;
-              const sender = email.from[0]?.name || email.from[0]?.email || "(unknown)";
+              const sender = email.from[0]?.name || email.from[0]?.email || t("common.unknown");
 
               return (
                 <li key={email.id}>
@@ -180,7 +178,7 @@ export function ThreadList({
                       {unread ? (
                         <>
                           <span className="size-2 rounded-full bg-accent" aria-hidden="true" />
-                          <span className="sr-only">Unread: </span>
+                          <span className="sr-only">{t("mail.unreadIndicator")}</span>
                         </>
                       ) : null}
                     </span>
@@ -202,7 +200,7 @@ export function ThreadList({
                             unread ? "font-medium text-accent-ink" : "text-ink-subtle",
                           )}
                         >
-                          {formatRelativeDate(email.receivedAt)}
+                          {formatRelativeDate(email.receivedAt, locale)}
                         </span>
                       </span>
 
@@ -213,7 +211,7 @@ export function ThreadList({
                             unread ? "font-medium text-ink" : "text-ink-muted",
                           )}
                         >
-                          {email.subject || "(no subject)"}
+                          {email.subject || t("common.noSubject")}
                         </span>
                         {flagged ? (
                           <>
@@ -221,7 +219,7 @@ export function ThreadList({
                               className="size-3.5 shrink-0 fill-current text-star"
                               aria-hidden="true"
                             />
-                            <span className="sr-only">Starred</span>
+                            <span className="sr-only">{t("mail.starred")}</span>
                           </>
                         ) : null}
                         {email.hasAttachment ? (
@@ -230,7 +228,7 @@ export function ThreadList({
                               className="size-3.5 shrink-0 text-ink-subtle"
                               aria-hidden="true"
                             />
-                            <span className="sr-only">Has attachment</span>
+                            <span className="sr-only">{t("mail.hasAttachment")}</span>
                           </>
                         ) : null}
                       </span>

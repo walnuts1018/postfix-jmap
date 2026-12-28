@@ -1,4 +1,5 @@
 import { AlertOctagon, Archive, FileEdit, Folder, Inbox, Send, Trash2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
 
 import type { JMAPMailbox } from "#/shared/api";
 
@@ -33,12 +34,14 @@ function FolderIcon({ role, active }: { role: string | null; active: boolean }) 
 }
 
 export function FolderTree({ mailboxes, selectedMailboxId, onSelect }: FolderTreeProps) {
+  const { t } = useTranslation();
+
   return (
     <nav
-      aria-label="Folders"
+      aria-label={t("mail.folders")}
       className="pane-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-2.5 py-3"
     >
-      <div className="mb-1.5 px-1.5 text-xs font-medium text-ink-subtle">Folders</div>
+      <div className="mb-1.5 px-1.5 text-xs font-medium text-ink-subtle">{t("mail.folders")}</div>
       <ul className="space-y-0.5">
         {mailboxes.map((mb) => {
           const active = selectedMailboxId === mb.id;
