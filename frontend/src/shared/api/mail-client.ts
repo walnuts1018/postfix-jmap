@@ -384,6 +384,33 @@ export async function destroyEmail(accountId: string, emailId: string): Promise<
   await callJmap([["Email/set", { accountId, destroy: [emailId] }, "d0"]]);
 }
 
+export async function updateEmailsKeywords(
+  accountId: string,
+  emailIds: string[],
+  keywordsPatch: Record<string, boolean>,
+): Promise<void> {
+  const patch: Record<string, boolean> = {};
+  for (const [keyword, enabled] of Object.entries(keywordsPatch)) {
+    patch[`keywords/${keyword}`] = enabled;
+  }
+  const update = Object.fromEntries(emailIds.map((id) => [id, patch]));
+  await callJmap([["Email/set", { accountId, update }, "u-bulk"]]);
+}
+
+export async function moveEmailsToMailbox(
+  accountId: string,
+  emailIds: string[],
+  mailboxId: string,
+): Promise<void> {
+  const mailboxIds = { [mailboxId]: true };
+  const update = Object.fromEntries(emailIds.map((id) => [id, { mailboxIds }]));
+  await callJmap([["Email/set", { accountId, update }, "m-bulk"]]);
+}
+
+export async function destroyEmails(accountId: string, emailIds: string[]): Promise<void> {
+  await callJmap([["Email/set", { accountId, destroy: emailIds }, "d-bulk"]]);
+}
+
 export async function uploadBlob(
   accountId: string,
   file: File,

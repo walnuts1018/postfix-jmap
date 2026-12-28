@@ -114,6 +114,12 @@
     "deletePermanently": "完全に削除",
     "conversation": "スレッド",
     "loadingConversationMessage": "メッセージを読み込んでいます…",
+    "selectVisibleMessages": "表示中のメールを選択",
+    "selectMessage": "メールを選択: {{subject}}",
+    "bulkActions": "一括操作",
+    "selectedMessages": "{{count}}件選択中",
+    "markSelectedRead": "既読にする",
+    "moveSelectedToTrash": "ゴミ箱へ",
     "previousImage": "前の画像",
     "nextImage": "次の画像"
   },

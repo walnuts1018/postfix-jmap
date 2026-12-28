@@ -1,4 +1,4 @@
-import { Inbox, Paperclip, RefreshCw, Search, Star, X } from "lucide-react";
+import { Inbox, Mail, Paperclip, RefreshCw, Search, Star, Trash2, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -12,6 +12,9 @@ export type ListFilterMode = "all" | "unread" | "flagged" | "attachment";
 export interface ThreadListProps {
   folderName: string;
   emails: JMAPEmail[];
+  selectedEmailIds: Set<string>;
+  readOnly: boolean;
+  isTrash: boolean;
   isLoading: boolean;
   isFetching?: boolean;
   hasMore?: boolean;
@@ -25,6 +28,10 @@ export interface ThreadListProps {
   onRefresh?: () => void;
   onLoadMore?: () => void;
   onSelect: (email: JMAPEmail) => void;
+  onToggleSelection: (emailId: string) => void;
+  onToggleSelectVisible: () => void;
+  onBulkMarkRead: () => void;
+  onBulkDelete: () => void;
 }
 
 const FILTER_OPTIONS: ListFilterMode[] = ["all", "unread", "flagged", "attachment"];
@@ -32,6 +39,9 @@ const FILTER_OPTIONS: ListFilterMode[] = ["all", "unread", "flagged", "attachmen
 export function ThreadList({
   folderName,
   emails,
+  selectedEmailIds,
+  readOnly,
+  isTrash,
   isLoading,
   isFetching = false,
   hasMore = false,
@@ -45,6 +55,10 @@ export function ThreadList({
   onRefresh,
   onLoadMore,
   onSelect,
+  onToggleSelection,
+  onToggleSelectVisible,
+  onBulkMarkRead,
+  onBulkDelete,
 }: ThreadListProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.resolvedLanguage ?? i18n.language;
@@ -140,6 +154,33 @@ export function ThreadList({
             </button>
           ))}
         </fieldset>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
+          <label className="inline-flex min-h-8 cursor-pointer items-center gap-2 text-xs text-ink-muted">
+            <input
+              type="checkbox"
+              checked={emails.length > 0 && emails.every((email) => selectedEmailIds.has(email.id))}
+              onChange={onToggleSelectVisible}
+              aria-label={t("mail.selectVisibleMessages")}
+              className="size-4 accent-accent"
+            />
+            {t("mail.selectVisibleMessages")}
+          </label>
+          {selectedEmailIds.size > 0 && !readOnly ? (
+            <div role="toolbar" aria-label={t("mail.bulkActions")} className="flex flex-wrap gap-1">
+              <span className="self-center px-1 text-xs text-ink-muted">
+                {t("mail.selectedMessages", { count: selectedEmailIds.size })}
+              </span>
+              <Button variant="secondary" size="sm" onClick={onBulkMarkRead}>
+                <Mail className="size-3.5" aria-hidden="true" />
+                {t("mail.markSelectedRead")}
+              </Button>
+              <Button variant="secondary" size="sm" onClick={onBulkDelete}>
+                <Trash2 className="size-3.5" aria-hidden="true" />
+                {t(isTrash ? "mail.deletePermanently" : "mail.moveSelectedToTrash")}
+              </Button>
+            </div>
+          ) : null}
+        </div>
       </div>
 
       <div
@@ -184,80 +225,93 @@ export function ThreadList({
 
               return (
                 <li key={email.id}>
-                  <button
-                    type="button"
-                    data-email-id={email.id}
-                    onClick={() => onSelect(email)}
-                    aria-current={selected ? "true" : undefined}
-                    className={cn(
-                      "flex w-full cursor-pointer items-start gap-2 p-3 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent",
-                      selected ? "bg-accent-soft" : "hover:bg-surface-hover",
-                    )}
-                  >
-                    <span className="mt-1.5 flex w-2 shrink-0 justify-center">
-                      {unread ? (
-                        <>
-                          <span className="size-2 rounded-full bg-accent" aria-hidden="true" />
-                          <span className="sr-only">{t("mail.unreadIndicator")}</span>
-                        </>
-                      ) : null}
-                    </span>
-
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-baseline justify-between gap-2">
-                        <span
-                          translate="no"
-                          className={cn(
-                            "truncate text-sm",
-                            unread ? "font-semibold text-ink" : "font-normal text-ink-muted",
-                          )}
-                        >
-                          {sender}
-                        </span>
-                        <span
-                          className={cn(
-                            "shrink-0 text-xs tabular-nums",
-                            unread ? "font-medium text-accent-ink" : "text-ink-subtle",
-                          )}
-                        >
-                          {formatRelativeDate(email.receivedAt, locale)}
-                        </span>
-                      </span>
-
-                      <span className="mt-0.5 flex items-center gap-1.5">
-                        <span
-                          className={cn(
-                            "truncate text-sm",
-                            unread ? "font-medium text-ink" : "text-ink-muted",
-                          )}
-                        >
-                          {email.subject || t("common.noSubject")}
-                        </span>
-                        {flagged ? (
+                  <div className="flex items-stretch">
+                    <label className="flex cursor-pointer items-start px-2 pt-3">
+                      <input
+                        type="checkbox"
+                        checked={selectedEmailIds.has(email.id)}
+                        onChange={() => onToggleSelection(email.id)}
+                        aria-label={t("mail.selectMessage", {
+                          subject: email.subject || t("common.noSubject"),
+                        })}
+                        className="size-4 accent-accent"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      data-email-id={email.id}
+                      onClick={() => onSelect(email)}
+                      aria-current={selected ? "true" : undefined}
+                      className={cn(
+                        "flex min-w-0 flex-1 cursor-pointer items-start gap-2 p-3 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent",
+                        selected ? "bg-accent-soft" : "hover:bg-surface-hover",
+                      )}
+                    >
+                      <span className="mt-1.5 flex w-2 shrink-0 justify-center">
+                        {unread ? (
                           <>
-                            <Star
-                              className="size-3.5 shrink-0 fill-current text-star"
-                              aria-hidden="true"
-                            />
-                            <span className="sr-only">{t("mail.starred")}</span>
-                          </>
-                        ) : null}
-                        {email.hasAttachment ? (
-                          <>
-                            <Paperclip
-                              className="size-3.5 shrink-0 text-ink-subtle"
-                              aria-hidden="true"
-                            />
-                            <span className="sr-only">{t("mail.hasAttachment")}</span>
+                            <span className="size-2 rounded-full bg-accent" aria-hidden="true" />
+                            <span className="sr-only">{t("mail.unreadIndicator")}</span>
                           </>
                         ) : null}
                       </span>
 
-                      <span className="mt-1 line-clamp-1 text-xs text-pretty text-ink-subtle">
-                        {email.preview}
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-baseline justify-between gap-2">
+                          <span
+                            translate="no"
+                            className={cn(
+                              "truncate text-sm",
+                              unread ? "font-semibold text-ink" : "font-normal text-ink-muted",
+                            )}
+                          >
+                            {sender}
+                          </span>
+                          <span
+                            className={cn(
+                              "shrink-0 text-xs tabular-nums",
+                              unread ? "font-medium text-accent-ink" : "text-ink-subtle",
+                            )}
+                          >
+                            {formatRelativeDate(email.receivedAt, locale)}
+                          </span>
+                        </span>
+
+                        <span className="mt-0.5 flex items-center gap-1.5">
+                          <span
+                            className={cn(
+                              "truncate text-sm",
+                              unread ? "font-medium text-ink" : "text-ink-muted",
+                            )}
+                          >
+                            {email.subject || t("common.noSubject")}
+                          </span>
+                          {flagged ? (
+                            <>
+                              <Star
+                                className="size-3.5 shrink-0 fill-current text-star"
+                                aria-hidden="true"
+                              />
+                              <span className="sr-only">{t("mail.starred")}</span>
+                            </>
+                          ) : null}
+                          {email.hasAttachment ? (
+                            <>
+                              <Paperclip
+                                className="size-3.5 shrink-0 text-ink-subtle"
+                                aria-hidden="true"
+                              />
+                              <span className="sr-only">{t("mail.hasAttachment")}</span>
+                            </>
+                          ) : null}
+                        </span>
+
+                        <span className="mt-1 line-clamp-1 text-xs text-pretty text-ink-subtle">
+                          {email.preview}
+                        </span>
                       </span>
-                    </span>
-                  </button>
+                    </button>
+                  </div>
                 </li>
               );
             })}

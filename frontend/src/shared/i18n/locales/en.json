@@ -114,6 +114,12 @@
     "deletePermanently": "Delete permanently",
     "conversation": "Conversation",
     "loadingConversationMessage": "Loading message…",
+    "selectVisibleMessages": "Select visible messages",
+    "selectMessage": "Select message: {{subject}}",
+    "bulkActions": "Bulk actions",
+    "selectedMessages": "{{count}} selected",
+    "markSelectedRead": "Mark read",
+    "moveSelectedToTrash": "Move to trash",
     "previousImage": "Previous image",
     "nextImage": "Next image"
   },

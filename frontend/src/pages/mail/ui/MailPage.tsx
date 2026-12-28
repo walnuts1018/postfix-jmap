@@ -17,13 +17,16 @@ import { useTranslation } from "react-i18next";
 import {
   type EmailQueryFilter,
   destroyEmail,
+  destroyEmails,
   getEmailDetail,
   type JMAPEmail,
   listAccounts,
   listMailboxes,
   moveEmailToMailbox,
+  moveEmailsToMailbox,
   queryEmails,
   updateEmailKeywords,
+  updateEmailsKeywords,
 } from "#/shared/api";
 import { LanguageSwitcher } from "#/shared/i18n";
 import { Button } from "#/shared/ui";
@@ -93,6 +96,7 @@ export function MailPage() {
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(searchQuery);
   const filterMode: ListFilterMode = routeSearch.filter ?? "all";
   const mobilePanel = routeSearch.panel ?? "messages";
+  const [selectedEmailIds, setSelectedEmailIds] = useState<Set<string>>(() => new Set());
 
   const updateRouteSearch = useCallback(
     (patch: Partial<typeof routeSearch>, replace = false) => {
@@ -106,16 +110,18 @@ export function MailPage() {
 
   const setSelectedAccountId = useCallback(
     (account: string) => {
+      setSelectedEmailIds(new Set());
       updateRouteSearch({ account: account || undefined, mailbox: undefined, email: undefined });
     },
-    [updateRouteSearch],
+    [setSelectedEmailIds, updateRouteSearch],
   );
 
   const setSelectedMailboxId = useCallback(
     (mailbox: string | null) => {
+      setSelectedEmailIds(new Set());
       updateRouteSearch({ mailbox: mailbox ?? undefined, email: undefined });
     },
-    [updateRouteSearch],
+    [setSelectedEmailIds, updateRouteSearch],
   );
 
   const setSelectedEmailId = useCallback(
@@ -127,16 +133,18 @@ export function MailPage() {
 
   const setSearchQuery = useCallback(
     (query: string) => {
+      setSelectedEmailIds(new Set());
       updateRouteSearch({ q: query || undefined }, true);
     },
-    [updateRouteSearch],
+    [setSelectedEmailIds, updateRouteSearch],
   );
 
   const setFilterMode = useCallback(
     (filter: ListFilterMode) => {
+      setSelectedEmailIds(new Set());
       updateRouteSearch({ filter: filter === "all" ? undefined : filter });
     },
-    [updateRouteSearch],
+    [setSelectedEmailIds, updateRouteSearch],
   );
 
   const setMobilePanel = useCallback(
@@ -298,6 +306,32 @@ export function MailPage() {
     mutationFn: ({ email, mailboxId }: { email: JMAPEmail; mailboxId: string }) =>
       moveEmailToMailbox(activeAccountId, email.id, mailboxId),
     onSuccess: () => {
+      setSelectedEmailId(null);
+      setMobilePanel("messages");
+      invalidateMail();
+    },
+  });
+
+  const bulkMarkReadMutation = useMutation({
+    mutationFn: () => updateEmailsKeywords(activeAccountId, [...selectedEmailIds], { $seen: true }),
+    onSuccess: () => {
+      setSelectedEmailIds(new Set());
+      invalidateMail();
+    },
+  });
+
+  const bulkDeleteMutation = useMutation({
+    mutationFn: () => {
+      if (activeMailbox?.role === "trash") {
+        return destroyEmails(activeAccountId, [...selectedEmailIds]);
+      }
+      const trash = mailboxes.find((mailbox) => mailbox.role === "trash");
+      return trash
+        ? moveEmailsToMailbox(activeAccountId, [...selectedEmailIds], trash.id)
+        : Promise.resolve();
+    },
+    onSuccess: () => {
+      setSelectedEmailIds(new Set());
       setSelectedEmailId(null);
       setMobilePanel("messages");
       invalidateMail();
@@ -705,6 +739,9 @@ export function MailPage() {
           <ThreadList
             folderName={activeMailboxLabel ?? t("mail.messages")}
             emails={emails}
+            selectedEmailIds={selectedEmailIds}
+            readOnly={isReadOnly}
+            isTrash={activeMailbox?.role === "trash"}
             isLoading={emailsQuery.isLoading || mailboxesQuery.isLoading}
             isFetching={emailsQuery.isFetching}
             hasMore={emailsQuery.hasNextPage}
@@ -721,6 +758,26 @@ export function MailPage() {
             }}
             onRefresh={invalidateMail}
             onSelect={(email) => void handleSelectEmail(email)}
+            onToggleSelection={(emailId) =>
+              setSelectedEmailIds((current) => {
+                const next = new Set(current);
+                if (next.has(emailId)) next.delete(emailId);
+                else next.add(emailId);
+                return next;
+              })
+            }
+            onToggleSelectVisible={() =>
+              setSelectedEmailIds((current) => {
+                if (emails.length > 0 && emails.every((email) => current.has(email.id))) {
+                  const next = new Set(current);
+                  for (const email of emails) next.delete(email.id);
+                  return next;
+                }
+                return new Set([...current, ...emails.map((email) => email.id)]);
+              })
+            }
+            onBulkMarkRead={() => bulkMarkReadMutation.mutate()}
+            onBulkDelete={() => bulkDeleteMutation.mutate()}
           />
         ) : null}
       </div>
