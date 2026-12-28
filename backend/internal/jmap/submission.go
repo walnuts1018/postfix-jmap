@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stephenafamo/bob"
+
 	"github.com/walnuts1018/postfix-jmap/internal/domain"
 	"github.com/walnuts1018/postfix-jmap/internal/storage/postgres"
 )
@@ -171,14 +173,38 @@ func (s *Server) submissionSet(ctx context.Context, p domain.Principal, args map
 				continue
 			}
 
-			sub, err := postgres.InsertSubmissionTx(ctx, tx, postgres.InsertSubmissionParams{
-				AccountID:     &acct.ID,
-				EmailID:       &email.ID,
-				RawBlobSHA256: digest,
-				SubmittedBy:   p.Sub,
-				EnvelopeFrom:  envFrom,
-				EnvelopeTo:    envTo,
-				Modseq:        &newModseq,
+			var sub domain.EmailSubmission
+			err = postgres.WithSavepoint(ctx, tx, func(exec bob.Executor) error {
+				var insertErr error
+				sub, insertErr = postgres.InsertSubmissionTx(ctx, exec, postgres.InsertSubmissionParams{
+					AccountID:     &acct.ID,
+					EmailID:       &email.ID,
+					RawBlobSHA256: digest,
+					SubmittedBy:   p.Sub,
+					EnvelopeFrom:  envFrom,
+					EnvelopeTo:    envTo,
+					Modseq:        &newModseq,
+				})
+				if insertErr != nil {
+					return insertErr
+				}
+				if onSuccessUpdate != nil {
+					if rawPatch, exists := onSuccessUpdate["#"+clientID]; exists {
+						if patch, ok := rawPatch.(map[string]any); ok {
+							if err := applyEmailPatch(ctx, s.db, exec, acct.ID, email.ID, newModseq, patch); err != nil {
+								return err
+							}
+						}
+					}
+				}
+				for _, destroyRef := range onSuccessDestroy {
+					if destroyRef == "#"+clientID || destroyRef == clientID {
+						if err := postgres.SoftDeleteEmailTx(ctx, exec, acct.ID, email.ID, newModseq); err != nil {
+							return err
+						}
+					}
+				}
+				return nil
 			})
 			if err != nil {
 				notCreated[clientID] = SetError{Type: "serverFail", Description: err.Error()}
@@ -191,24 +217,6 @@ func (s *Server) submissionSet(ctx context.Context, p domain.Principal, args map
 				"sendAt":     sub.CreatedAt.UTC().Format(time.RFC3339),
 			}
 			changed = true
-
-			// Apply onSuccessUpdateEmail inside the same PostgreSQL transaction.
-			if onSuccessUpdate != nil {
-				if rawPatch, exists := onSuccessUpdate["#"+clientID]; exists {
-					if patch, ok := rawPatch.(map[string]any); ok {
-						if err := applyEmailPatch(ctx, s.db, tx, acct.ID, email.ID, newModseq, patch); err != nil {
-							return errorInvocation(callID, "serverFail", err.Error())
-						}
-					}
-				}
-			}
-			for _, destroyRef := range onSuccessDestroy {
-				if destroyRef == "#"+clientID || destroyRef == clientID {
-					if err := postgres.SoftDeleteEmailTx(ctx, tx, acct.ID, email.ID, newModseq); err != nil {
-						return errorInvocation(callID, "serverFail", err.Error())
-					}
-				}
-			}
 		}
 	}
 

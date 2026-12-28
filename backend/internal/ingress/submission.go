@@ -9,6 +9,7 @@ import (
 
 	"github.com/emersion/go-sasl"
 	"github.com/emersion/go-smtp"
+	"github.com/stephenafamo/bob"
 
 	"github.com/walnuts1018/postfix-jmap/internal/auth"
 	"github.com/walnuts1018/postfix-jmap/internal/config"
@@ -208,46 +209,56 @@ func (s *submissionSession) Data(r io.Reader) error {
 
 	// If a mailbox account exists for the sender address, save a copy to its Sent folder.
 	if s.fromAcct != nil {
-		seq, err := postgres.NextModseq(ctx, tx, *s.fromAcct)
-		if err == nil {
-			modseq = &seq
-			rawBlobID, err := postgres.RegisterBlobTx(ctx, tx, *s.fromAcct, digest, "message/rfc822", size)
-			if err == nil {
-				sentMB, err := postgres.GetMailboxByRoleTx(ctx, tx, *s.fromAcct, "sent")
-				if err == nil {
-					threadID, err := postgres.ResolveOrCreateThreadTx(ctx, tx, *s.fromAcct, seq, mailmime.CandidateMessageIDs(parsed.InReplyTo, parsed.References))
-					if err == nil {
-						eid, err := postgres.InsertEmailTx(ctx, tx, postgres.InsertEmailParams{
-							AccountID:     *s.fromAcct,
-							ThreadID:      threadID,
-							RawBlobID:     rawBlobID,
-							MailboxIDs:    []string{sentMB},
-							Keywords:      []string{"$seen"},
-							MessageID:     parsed.MessageID,
-							InReplyTo:     parsed.InReplyTo,
-							ReferencesIDs: parsed.References,
-							From:          parsed.From,
-							To:            parsed.To,
-							Cc:            parsed.Cc,
-							Bcc:           parsed.Bcc,
-							Subject:       parsed.Subject,
-							Preview:       parsed.Preview,
-							TextBody:      parsed.TextBody,
-							BodyStructure: parsed.BodyStructure,
-							HasAttachment: parsed.HasAttachment,
-							SizeBytes:     size,
-							SentAt:        parsed.SentAt,
-							ReceivedAt:    time.Now().UTC(),
-							Modseq:        seq,
-						})
-						if err == nil {
-							emailID = &eid
-							_ = postgres.EnqueueStateChange(ctx, tx, *s.fromAcct, seq, "Email", "Thread", "Mailbox")
-						}
-					}
-				}
+		_ = postgres.WithSavepoint(ctx, tx, func(exec bob.Executor) error {
+			seq, err := postgres.NextModseq(ctx, exec, *s.fromAcct)
+			if err != nil {
+				return err
 			}
-		}
+			rawBlobID, err := postgres.RegisterBlobTx(ctx, exec, *s.fromAcct, digest, "message/rfc822", size)
+			if err != nil {
+				return err
+			}
+			sentMB, err := postgres.GetMailboxByRoleTx(ctx, exec, *s.fromAcct, "sent")
+			if err != nil {
+				return err
+			}
+			threadID, err := postgres.ResolveOrCreateThreadTx(ctx, exec, *s.fromAcct, seq, mailmime.CandidateMessageIDs(parsed.InReplyTo, parsed.References))
+			if err != nil {
+				return err
+			}
+			eid, err := postgres.InsertEmailTx(ctx, exec, postgres.InsertEmailParams{
+				AccountID:     *s.fromAcct,
+				ThreadID:      threadID,
+				RawBlobID:     rawBlobID,
+				MailboxIDs:    []string{sentMB},
+				Keywords:      []string{"$seen"},
+				MessageID:     parsed.MessageID,
+				InReplyTo:     parsed.InReplyTo,
+				ReferencesIDs: parsed.References,
+				From:          parsed.From,
+				To:            parsed.To,
+				Cc:            parsed.Cc,
+				Bcc:           parsed.Bcc,
+				Subject:       parsed.Subject,
+				Preview:       parsed.Preview,
+				TextBody:      parsed.TextBody,
+				BodyStructure: parsed.BodyStructure,
+				HasAttachment: parsed.HasAttachment,
+				SizeBytes:     size,
+				SentAt:        parsed.SentAt,
+				ReceivedAt:    time.Now().UTC(),
+				Modseq:        seq,
+			})
+			if err != nil {
+				return err
+			}
+			if err := postgres.EnqueueStateChange(ctx, exec, *s.fromAcct, seq, "Email", "Thread", "Mailbox"); err != nil {
+				return err
+			}
+			modseq = &seq
+			emailID = &eid
+			return nil
+		})
 	}
 
 	_, err = postgres.InsertSubmissionTx(ctx, tx, postgres.InsertSubmissionParams{
