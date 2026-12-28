@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, MailPlus, Trash2, UserPlus } from "lucide-react";
+import { ArrowLeft, Eye, LogOut, MailPlus, Trash2, UserPlus, Users } from "lucide-react";
 import { type SyntheticEvent, useId, useState } from "react";
 
 import {
@@ -13,8 +13,22 @@ import {
   updateAccount,
   upsertAccountGrant,
 } from "#/shared/api";
-import { formatBytes } from "#/shared/lib";
-import { Badge, Button, Dialog, Input } from "#/shared/ui";
+import { cn, formatBytes } from "#/shared/lib";
+import { AlertDialog, Badge, Button, Input } from "#/shared/ui";
+
+const ROLE_LABELS: Record<MailAccount["role"], string> = {
+  owner: "Owner",
+  delegate: "Delegate",
+  read_only: "Read-only",
+  sender_only: "Sender only",
+};
+
+function quotaPercent(used: number, total: number): number {
+  if (total <= 0) {
+    return 0;
+  }
+  return Math.min(100, Math.round((used / total) * 100));
+}
 
 export function AccountsPage() {
   const queryClient = useQueryClient();
@@ -24,12 +38,19 @@ export function AccountsPage() {
   const [displayName, setDisplayName] = useState("");
   const [shareSub, setShareSub] = useState("");
   const [shareRole, setShareRole] = useState<"delegate" | "read_only">("delegate");
-  const [error, setError] = useState<string | null>(null);
+
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [renameSavedFor, setRenameSavedFor] = useState<string | null>(null);
+  const [grantError, setGrantError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const localId = useId();
   const nameId = useId();
   const subId = useId();
   const roleId = useId();
+  const issueHeadingId = useId();
+  const shareHeadingId = useId();
 
   const accountsQuery = useQuery({ queryKey: ["accounts"], queryFn: listAccounts });
   const accounts = accountsQuery.data ?? [];
@@ -43,29 +64,38 @@ export function AccountsPage() {
 
   const createMutation = useMutation({
     mutationFn: () => createAccount(localPart.trim(), displayName.trim()),
-    onSuccess: async () => {
+    onSuccess: async (acct) => {
       setLocalPart("");
       setDisplayName("");
-      setError(null);
+      setCreateError(null);
+      setSelectedId(acct.id);
       await queryClient.invalidateQueries({ queryKey: ["accounts"] });
     },
-    onError: (err: Error) => setError(err.message),
+    onError: (err: Error) => setCreateError(err.message),
   });
 
   const renameMutation = useMutation({
     mutationFn: ({ id, name }: { id: string; name: string }) => updateAccount(id, name),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["accounts"] }),
-    onError: (err: Error) => setError(err.message),
+    onSuccess: async (_acct, vars) => {
+      setRenameError(null);
+      setRenameSavedFor(vars.id);
+      await queryClient.invalidateQueries({ queryKey: ["accounts"] });
+    },
+    onError: (err: Error) => {
+      setRenameSavedFor(null);
+      setRenameError(err.message);
+    },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => deleteAccount(id),
     onSuccess: async () => {
+      setDeleteError(null);
       setDeleteTarget(null);
       setSelectedId(null);
       await queryClient.invalidateQueries({ queryKey: ["accounts"] });
     },
-    onError: (err: Error) => setError(err.message),
+    onError: (err: Error) => setDeleteError(err.message),
   });
 
   const grantMutation = useMutation({
@@ -77,16 +107,17 @@ export function AccountsPage() {
     },
     onSuccess: async () => {
       setShareSub("");
-      setError(null);
+      setGrantError(null);
       await queryClient.invalidateQueries({ queryKey: ["grants", selected?.id] });
     },
-    onError: (err: Error) => setError(err.message),
+    onError: (err: Error) => setGrantError(err.message),
   });
 
   const revokeMutation = useMutation({
     mutationFn: ({ accountId, sub }: { accountId: string; sub: string }) =>
       deleteAccountGrant(accountId, sub),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["grants", selected?.id] }),
+    onError: (err: Error) => setGrantError(err.message),
   });
 
   function handleCreate(e: SyntheticEvent<HTMLFormElement>) {
@@ -94,6 +125,7 @@ export function AccountsPage() {
     if (!localPart.trim()) {
       return;
     }
+    setCreateError(null);
     createMutation.mutate();
   }
 
@@ -102,14 +134,15 @@ export function AccountsPage() {
     if (!shareSub.trim()) {
       return;
     }
+    setGrantError(null);
     grantMutation.mutate();
   }
 
   return (
     <div className="min-h-dvh bg-canvas">
-      <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-          <div className="flex items-center gap-3">
+      <header className="sticky top-0 z-10 border-b border-border bg-surface">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between px-4 sm:px-6">
+          <div className="flex items-center gap-2.5">
             <Link
               to="/"
               className="inline-flex size-8 items-center justify-center rounded-md text-ink-muted transition-colors duration-150 hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
@@ -121,102 +154,165 @@ export function AccountsPage() {
           </div>
           <form method="post" action="/auth/logout">
             <Button type="submit" variant="secondary" size="sm">
+              <LogOut className="size-3.5" aria-hidden="true" />
               Sign out
             </Button>
           </form>
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-5xl gap-6 p-6 md:grid-cols-[1fr_1.2fr]">
-        <section className="space-y-4">
+      <main className="mx-auto grid max-w-5xl gap-6 p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 md:grid-cols-[1fr_1.3fr]">
+        <section className="space-y-5">
+          {accountsQuery.isError ? (
+            <div
+              role="alert"
+              className="space-y-2 rounded-xl border border-border bg-surface p-4 text-sm text-ink-muted"
+            >
+              <p>Could not load accounts.</p>
+              <Button size="sm" onClick={() => void accountsQuery.refetch()}>
+                Try again
+              </Button>
+            </div>
+          ) : accountsQuery.isPending ? (
+            <div className="space-y-2 rounded-xl border border-border bg-surface p-4">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="space-y-2 py-1.5">
+                  <div className="h-4 w-2/3 animate-pulse rounded bg-surface-muted" />
+                  <div className="h-2 w-full animate-pulse rounded bg-surface-muted" />
+                </div>
+              ))}
+            </div>
+          ) : accounts.length > 0 ? (
+            <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+              {accounts.map((acct) => {
+                const active = selected?.id === acct.id;
+                const percent = quotaPercent(acct.usedBytes, acct.quotaBytes);
+                return (
+                  <li key={acct.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedId(acct.id);
+                        setRenameError(null);
+                        setGrantError(null);
+                        setRenameSavedFor(null);
+                      }}
+                      aria-pressed={active}
+                      className={cn(
+                        "flex w-full cursor-pointer flex-col gap-2 px-4 py-3 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent",
+                        active ? "bg-accent-soft" : "hover:bg-surface-hover",
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <span
+                          className={cn(
+                            "truncate text-sm font-medium",
+                            active ? "text-accent-ink" : "text-ink",
+                          )}
+                        >
+                          {acct.address}
+                        </span>
+                        <Badge variant={active ? "accent" : "neutral"}>
+                          {ROLE_LABELS[acct.role]}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <progress
+                          value={percent}
+                          max={100}
+                          aria-label={`Storage used for ${acct.address}`}
+                          className="h-1.5 flex-1"
+                        />
+                        <span className="shrink-0 text-xs text-ink-subtle tabular-nums">
+                          {formatBytes(acct.usedBytes)} / {formatBytes(acct.quotaBytes)}
+                        </span>
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+
           <form
             onSubmit={handleCreate}
-            className="space-y-3 rounded-lg border border-border bg-surface p-4"
+            aria-labelledby={issueHeadingId}
+            className="space-y-3 rounded-xl border border-border bg-surface p-4"
           >
-            <h2 className="text-sm font-semibold text-ink">Issue address</h2>
-            <div className="flex items-center gap-2">
-              <label htmlFor={localId} className="sr-only">
-                Local part
+            <h2 id={issueHeadingId} className="text-sm font-semibold text-ink">
+              Issue address
+            </h2>
+            <div className="space-y-1.5">
+              <label htmlFor={localId} className="block text-xs font-medium text-ink-muted">
+                Address
               </label>
-              <Input
-                id={localId}
-                value={localPart}
-                onChange={(e) => setLocalPart(e.target.value)}
-                placeholder="name"
-                required
-              />
-              <span className="shrink-0 text-sm text-ink-muted">@walnuts.dev</span>
+              <div className="flex items-center gap-2">
+                <Input
+                  id={localId}
+                  value={localPart}
+                  onChange={(e) => {
+                    setLocalPart(e.target.value);
+                    if (createError) setCreateError(null);
+                  }}
+                  placeholder="name"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  required
+                />
+                <span className="shrink-0 text-sm text-ink-muted">@walnuts.dev</span>
+              </div>
             </div>
-            <div>
-              <label htmlFor={nameId} className="sr-only">
+            <div className="space-y-1.5">
+              <label htmlFor={nameId} className="block text-xs font-medium text-ink-muted">
                 Display name
               </label>
               <Input
                 id={nameId}
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Display name"
+                placeholder="Walnuts"
+                autoComplete="name"
               />
             </div>
+            {createError ? (
+              <p role="alert" className="text-xs font-medium text-danger">
+                {createError}
+              </p>
+            ) : null}
             <Button type="submit" variant="primary" size="sm" disabled={createMutation.isPending}>
               <MailPlus className="size-4" aria-hidden="true" />
-              Issue address
+              {createMutation.isPending ? "Issuing…" : "Issue address"}
             </Button>
           </form>
-
-          {error ? (
-            <p role="alert" className="text-xs text-danger">
-              {error}
-            </p>
-          ) : null}
-
-          {accountsQuery.isError ? (
-            <div role="alert" className="space-y-2 text-sm text-ink-muted">
-              <p>Could not load accounts.</p>
-              <Button size="sm" onClick={() => void accountsQuery.refetch()}>
-                Try again
-              </Button>
-            </div>
-          ) : null}
-          <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
-            {accounts.map((acct) => (
-              <li key={acct.id}>
-                <button
-                  type="button"
-                  onClick={() => setSelectedId(acct.id)}
-                  aria-pressed={selected?.id === acct.id}
-                  className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors duration-150 ${
-                    selected?.id === acct.id ? "bg-surface-muted" : "hover:bg-surface-muted/50"
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-medium text-ink">{acct.address}</div>
-                    <div className="truncate text-xs text-ink-subtle tabular-nums">
-                      {formatBytes(acct.usedBytes)} / {formatBytes(acct.quotaBytes)}
-                    </div>
-                  </div>
-                  <Badge>{acct.role}</Badge>
-                </button>
-              </li>
-            ))}
-          </ul>
         </section>
 
         {selected ? (
-          <section className="space-y-4">
-            <div className="space-y-3 rounded-lg border border-border bg-surface p-5">
+          <section className="space-y-5">
+            <div className="space-y-4 rounded-xl border border-border bg-surface p-5">
               <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-base font-semibold text-ink">{selected.address}</h2>
+                <div className="min-w-0 space-y-1">
+                  <h2 className="truncate text-base font-semibold text-ink">{selected.address}</h2>
+                  <div className="flex items-center gap-2 text-xs text-ink-subtle tabular-nums">
+                    <Badge variant="accent">{ROLE_LABELS[selected.role]}</Badge>
+                    <span>
+                      {formatBytes(selected.usedBytes)} / {formatBytes(selected.quotaBytes)}
+                    </span>
+                  </div>
                 </div>
                 {selected.role === "owner" ? (
                   <Button
                     variant="ghost"
                     size="icon"
                     aria-label="Delete address"
-                    onClick={() => setDeleteTarget(selected)}
+                    className="hover:bg-danger-soft hover:text-danger"
+                    onClick={() => {
+                      setDeleteError(null);
+                      setDeleteTarget(selected);
+                    }}
                   >
-                    <Trash2 className="size-4 text-danger" aria-hidden="true" />
+                    <Trash2 className="size-4" aria-hidden="true" />
                   </Button>
                 ) : null}
               </div>
@@ -230,53 +326,82 @@ export function AccountsPage() {
                     const nextName = typeof rawName === "string" ? rawName.trim() : "";
                     renameMutation.mutate({ id: selected.id, name: nextName });
                   }}
-                  className="flex items-end gap-2"
+                  className="space-y-2 border-t border-border pt-4"
                 >
-                  <div className="flex-1">
-                    <label
-                      htmlFor={`rename-${selected.id}`}
-                      className="mb-1 block text-xs font-medium text-ink-muted"
-                    >
-                      Display name
-                    </label>
-                    <Input
-                      key={selected.id}
-                      id={`rename-${selected.id}`}
-                      name="displayName"
-                      defaultValue={selected.displayName}
-                    />
+                  <div className="flex items-end gap-2">
+                    <div className="flex-1 space-y-1.5">
+                      <label
+                        htmlFor={`rename-${selected.id}`}
+                        className="block text-xs font-medium text-ink-muted"
+                      >
+                        Display name
+                      </label>
+                      <Input
+                        key={selected.id}
+                        id={`rename-${selected.id}`}
+                        name="displayName"
+                        defaultValue={selected.displayName}
+                        onChange={() => {
+                          if (renameSavedFor) setRenameSavedFor(null);
+                        }}
+                      />
+                    </div>
+                    <Button type="submit" variant="secondary" disabled={renameMutation.isPending}>
+                      {renameMutation.isPending ? "Saving…" : "Save"}
+                    </Button>
                   </div>
-                  <Button type="submit" variant="secondary" disabled={renameMutation.isPending}>
-                    Save
-                  </Button>
+                  {renameError ? (
+                    <p role="alert" className="text-xs font-medium text-danger">
+                      {renameError}
+                    </p>
+                  ) : null}
+                  {renameSavedFor === selected.id ? (
+                    <p aria-live="polite" className="text-xs text-ink-subtle">
+                      Saved
+                    </p>
+                  ) : null}
                 </form>
-              ) : null}
+              ) : (
+                <p className="flex items-center gap-2 border-t border-border pt-4 text-xs text-ink-muted">
+                  <Eye className="size-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+                  {selected.role === "read_only"
+                    ? "You can read messages on this address"
+                    : "You can access this shared address"}
+                </p>
+              )}
             </div>
 
             {selected.role === "owner" ? (
-              <div className="space-y-4 rounded-lg border border-border bg-surface p-5">
-                <h2 className="text-sm font-semibold text-ink">Sharing</h2>
-                <form onSubmit={handleGrant} className="flex flex-wrap items-end gap-2">
-                  <div className="min-w-48 flex-1">
-                    <label
-                      htmlFor={subId}
-                      className="mb-1 block text-xs font-medium text-ink-muted"
-                    >
+              <div className="space-y-4 rounded-xl border border-border bg-surface p-5">
+                <h2 id={shareHeadingId} className="text-sm font-semibold text-ink">
+                  Sharing
+                </h2>
+                <form
+                  onSubmit={handleGrant}
+                  aria-labelledby={shareHeadingId}
+                  className="flex flex-wrap items-end gap-2"
+                >
+                  <div className="min-w-44 flex-1 space-y-1.5">
+                    <label htmlFor={subId} className="block text-xs font-medium text-ink-muted">
                       ZITADEL sub
                     </label>
                     <Input
                       id={subId}
                       value={shareSub}
-                      onChange={(e) => setShareSub(e.target.value)}
+                      onChange={(e) => {
+                        setShareSub(e.target.value);
+                        if (grantError) setGrantError(null);
+                      }}
                       placeholder="123456789012345678"
+                      autoComplete="off"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
                       required
                     />
                   </div>
-                  <div>
-                    <label
-                      htmlFor={roleId}
-                      className="mb-1 block text-xs font-medium text-ink-muted"
-                    >
+                  <div className="space-y-1.5">
+                    <label htmlFor={roleId} className="block text-xs font-medium text-ink-muted">
                       Role
                     </label>
                     <select
@@ -285,10 +410,10 @@ export function AccountsPage() {
                       onChange={(e) =>
                         setShareRole(e.target.value === "read_only" ? "read_only" : "delegate")
                       }
-                      className="h-9 rounded-md border border-border bg-surface px-3 text-sm text-ink"
+                      className="h-9 rounded-md border border-border-strong bg-surface px-3 text-sm text-ink focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent"
                     >
-                      <option value="delegate">delegate</option>
-                      <option value="read_only">read_only</option>
+                      <option value="delegate">Delegate</option>
+                      <option value="read_only">Read-only</option>
                     </select>
                   </div>
                   <Button type="submit" variant="secondary" disabled={grantMutation.isPending}>
@@ -297,6 +422,12 @@ export function AccountsPage() {
                   </Button>
                 </form>
 
+                {grantError ? (
+                  <p role="alert" className="text-xs font-medium text-danger">
+                    {grantError}
+                  </p>
+                ) : null}
+
                 {grantsQuery.isError ? (
                   <div role="alert" className="space-y-2 text-sm text-ink-muted">
                     <p>Could not load sharing permissions.</p>
@@ -304,62 +435,74 @@ export function AccountsPage() {
                       Try again
                     </Button>
                   </div>
-                ) : null}
-                <ul className="divide-y divide-border rounded-md border border-border">
-                  {(grantsQuery.data ?? []).map((g) => (
-                    <li
-                      key={g.zitadelSub}
-                      className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
-                    >
-                      <span className="truncate font-mono text-xs text-ink">{g.zitadelSub}</span>
-                      <div className="flex items-center gap-2">
-                        <Badge>{g.role}</Badge>
-                        {g.role !== "owner" ? (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            aria-label={`Revoke ${g.zitadelSub}`}
-                            onClick={() =>
-                              revokeMutation.mutate({ accountId: selected.id, sub: g.zitadelSub })
-                            }
-                          >
-                            <Trash2 className="size-3.5" aria-hidden="true" />
-                          </Button>
-                        ) : null}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+                ) : (grantsQuery.data ?? []).length === 0 ? (
+                  <div className="flex items-center gap-2 rounded-lg bg-surface-muted px-3 py-2.5 text-xs text-ink-muted">
+                    <Users className="size-3.5 text-ink-subtle" aria-hidden="true" />
+                    Only you can access this address
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+                    {(grantsQuery.data ?? []).map((g) => (
+                      <li
+                        key={g.zitadelSub}
+                        className="flex items-center justify-between gap-2 px-3 py-2.5 text-sm"
+                      >
+                        <span className="truncate font-mono text-xs text-ink">{g.zitadelSub}</span>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <Badge>{ROLE_LABELS[g.role]}</Badge>
+                          {g.role !== "owner" ? (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Revoke ${g.zitadelSub}`}
+                              className="size-7 hover:bg-danger-soft hover:text-danger"
+                              onClick={() =>
+                                revokeMutation.mutate({ accountId: selected.id, sub: g.zitadelSub })
+                              }
+                            >
+                              <Trash2 className="size-3.5" aria-hidden="true" />
+                            </Button>
+                          ) : null}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             ) : null}
           </section>
         ) : null}
       </main>
 
-      <Dialog
+      <AlertDialog
         open={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
         title="Delete address"
-      >
-        <div className="space-y-4">
-          <p className="text-sm text-pretty text-ink-muted">
+        description={
+          <>
             Deleting <strong className="font-medium text-ink">{deleteTarget?.address}</strong>{" "}
             permanently reserves the address and disables access.
+          </>
+        }
+      >
+        {deleteError ? (
+          <p role="alert" className="text-xs font-medium text-danger">
+            {deleteError}
           </p>
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setDeleteTarget(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              disabled={deleteMutation.isPending}
-              onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
-            >
-              Delete address
-            </Button>
-          </div>
+        ) : null}
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="secondary" onClick={() => setDeleteTarget(null)}>
+            Cancel
+          </Button>
+          <Button
+            variant="danger"
+            disabled={deleteMutation.isPending}
+            onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
+          >
+            {deleteMutation.isPending ? "Deleting…" : "Delete address"}
+          </Button>
         </div>
-      </Dialog>
+      </AlertDialog>
     </div>
   );
 }

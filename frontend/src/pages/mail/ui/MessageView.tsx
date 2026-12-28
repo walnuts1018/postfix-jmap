@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Download, Forward, Image as ImageIcon, Reply, Star, Trash2 } from "lucide-react";
+import { Download, Forward, Image as ImageIcon, Mail, Reply, Star, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { downloadBlobUrl, type JMAPEmail } from "#/shared/api";
@@ -9,15 +9,25 @@ import { Button } from "#/shared/ui";
 export interface MessageViewProps {
   accountId: string;
   email: JMAPEmail | null;
+  isLoading?: boolean;
   onReply: (email: JMAPEmail) => void;
   onForward: (email: JMAPEmail) => void;
   onToggleFlag: (email: JMAPEmail) => void;
   onDelete: (email: JMAPEmail) => void;
 }
 
+function getInitials(name: string, emailAddress: string): string {
+  const source = (name || emailAddress).trim();
+  if (!source) {
+    return "?";
+  }
+  return source.charAt(0).toUpperCase();
+}
+
 export function MessageView({
   accountId,
   email,
+  isLoading = false,
   onReply,
   onForward,
   onToggleFlag,
@@ -78,18 +88,68 @@ export function MessageView({
     return sanitizeEmailHtml(rawHtml, { allowExternalImages, cidMap });
   }, [rawHtml, allowExternalImages, cidMap]);
 
+  if (isLoading) {
+    return (
+      <section aria-label="Loading message" className="flex h-full flex-col bg-surface p-6">
+        <div className="space-y-4 border-b border-border pb-5">
+          <div className="h-6 w-2/3 animate-pulse rounded bg-surface-muted" />
+          <div className="flex items-center gap-3">
+            <div className="size-9 animate-pulse rounded-full bg-surface-muted" />
+            <div className="space-y-1.5">
+              <div className="h-3.5 w-48 animate-pulse rounded bg-surface-muted" />
+              <div className="h-3 w-32 animate-pulse rounded bg-surface-muted" />
+            </div>
+          </div>
+        </div>
+        <div className="mt-6 space-y-3">
+          <div className="h-3.5 w-full animate-pulse rounded bg-surface-muted" />
+          <div className="h-3.5 w-11/12 animate-pulse rounded bg-surface-muted" />
+          <div className="h-3.5 w-4/5 animate-pulse rounded bg-surface-muted" />
+        </div>
+      </section>
+    );
+  }
+
   if (!email) {
     return (
       <section
         aria-label="Message detail"
-        className="flex h-full items-center justify-center bg-canvas text-sm text-ink-subtle"
+        className="flex h-full flex-col items-center justify-center gap-4 bg-canvas p-6 text-center"
       >
-        Select a message
+        <div className="flex size-11 items-center justify-center rounded-full bg-surface-muted text-ink-subtle">
+          <Mail className="size-5" aria-hidden="true" />
+        </div>
+        <p className="text-sm font-medium text-ink-muted">Select a message</p>
+        <div className="hidden items-center gap-4 text-xs text-ink-subtle lg:flex">
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="rounded border border-border-strong bg-surface px-1.5 py-0.5 font-sans text-xs text-ink-muted">
+              J
+            </kbd>
+            <kbd className="rounded border border-border-strong bg-surface px-1.5 py-0.5 font-sans text-xs text-ink-muted">
+              K
+            </kbd>
+            Navigate
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="rounded border border-border-strong bg-surface px-1.5 py-0.5 font-sans text-xs text-ink-muted">
+              C
+            </kbd>
+            Compose
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <kbd className="rounded border border-border-strong bg-surface px-1.5 py-0.5 font-sans text-xs text-ink-muted">
+              #
+            </kbd>
+            Trash
+          </span>
+        </div>
       </section>
     );
   }
 
   const flagged = Boolean(email.keywords["$flagged"]);
+  const primarySender = email.from[0];
+  const senderDisplay = primarySender?.name || primarySender?.email || "(unknown)";
   const fromStr = email.from.map((a) => (a.name ? `${a.name} <${a.email}>` : a.email)).join(", ");
   const toStr = email.to.map((a) => a.email).join(", ");
 
@@ -98,16 +158,23 @@ export function MessageView({
       aria-label={email.subject || "Message"}
       className="flex h-full min-h-0 flex-col bg-surface"
     >
-      <header className="border-b border-border px-6 py-4">
+      <header className="shrink-0 space-y-4 border-b border-border px-6 py-4">
         <div className="flex items-start justify-between gap-4">
-          <h2 className="text-lg font-semibold text-balance text-ink">
+          <h2 className="text-xl leading-snug font-semibold text-balance text-ink">
             {email.subject || "(no subject)"}
           </h2>
-          <div className="flex shrink-0 items-center gap-1">
+
+          <div
+            role="toolbar"
+            aria-label="Message actions"
+            className="flex shrink-0 items-center gap-1"
+          >
             <Button
               variant="ghost"
               size="icon"
               aria-label={flagged ? "Remove star" : "Star message"}
+              aria-pressed={flagged}
+              title={flagged ? "Remove star" : "Star"}
               onClick={() => onToggleFlag(email)}
             >
               <Star
@@ -115,13 +182,20 @@ export function MessageView({
                 aria-hidden="true"
               />
             </Button>
-            <Button variant="ghost" size="icon" aria-label="Reply" onClick={() => onReply(email)}>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Reply"
+              title="Reply"
+              onClick={() => onReply(email)}
+            >
               <Reply className="size-4" aria-hidden="true" />
             </Button>
             <Button
               variant="ghost"
               size="icon"
               aria-label="Forward"
+              title="Forward"
               onClick={() => onForward(email)}
             >
               <Forward className="size-4" aria-hidden="true" />
@@ -130,6 +204,8 @@ export function MessageView({
               variant="ghost"
               size="icon"
               aria-label="Delete message"
+              title="Delete"
+              className="hover:bg-danger-soft hover:text-danger"
               onClick={() => onDelete(email)}
             >
               <Trash2 className="size-4" aria-hidden="true" />
@@ -137,52 +213,66 @@ export function MessageView({
           </div>
         </div>
 
-        <dl className="mt-3 space-y-1 text-xs text-ink-muted">
-          <div className="flex gap-2">
-            <dt className="w-12 shrink-0 text-ink-subtle">From</dt>
-            <dd className="truncate font-medium text-ink">{fromStr || "(unknown)"}</dd>
+        <div className="flex items-start gap-3">
+          <div
+            aria-hidden="true"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent-ink"
+          >
+            {getInitials(primarySender?.name ?? "", primarySender?.email ?? "")}
           </div>
-          <div className="flex gap-2">
-            <dt className="w-12 shrink-0 text-ink-subtle">To</dt>
-            <dd className="truncate">{toStr}</dd>
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+              <span className="truncate text-sm font-medium text-ink">
+                {fromStr || senderDisplay}
+              </span>
+              <time
+                dateTime={email.receivedAt}
+                className="shrink-0 text-xs text-ink-subtle tabular-nums"
+              >
+                {new Date(email.receivedAt).toLocaleString("ja-JP", {
+                  year: "numeric",
+                  month: "numeric",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </time>
+            </div>
+            <div className="truncate text-xs text-ink-muted">To {toStr || "—"}</div>
           </div>
-          <div className="flex gap-2">
-            <dt className="w-12 shrink-0 text-ink-subtle">Date</dt>
-            <dd className="tabular-nums">{new Date(email.receivedAt).toLocaleString("ja-JP")}</dd>
-          </div>
-        </dl>
+        </div>
       </header>
 
       {sanitized?.hasBlockedImages ? (
-        <div className="flex items-center justify-between border-b border-border bg-surface-muted px-6 py-2">
-          <span className="flex items-center gap-2 text-xs text-ink-muted">
-            <ImageIcon className="size-3.5" aria-hidden="true" />
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-accent-soft/60 px-6 py-2">
+          <span className="flex items-center gap-2 text-xs font-medium text-ink-muted">
+            <ImageIcon className="size-3.5 text-accent-ink" aria-hidden="true" />
             External images blocked
           </span>
           <Button variant="secondary" size="sm" onClick={() => setAllowImagesFor(email.id)}>
-            Show external images
+            Load images
           </Button>
         </div>
       ) : null}
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="pane-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
         {sanitized ? (
           <iframe
             title={email.subject || "Message content"}
             sandbox="allow-popups allow-popups-to-escape-sandbox"
             referrerPolicy="no-referrer"
             srcDoc={buildSandboxedSrcDoc(sanitized.html, allowExternalImages)}
-            className="size-full min-h-96 border-0 bg-surface"
+            className="block size-full min-h-96 border-0 bg-surface"
           />
         ) : (
-          <pre className="p-6 font-sans text-sm leading-relaxed text-pretty whitespace-pre-wrap text-ink">
+          <pre className="max-w-[72ch] p-6 font-sans text-sm leading-relaxed text-pretty whitespace-pre-wrap text-ink">
             {rawText ?? email.preview}
           </pre>
         )}
       </div>
 
       {email.attachments.length > 0 ? (
-        <footer className="border-t border-border bg-canvas px-6 py-3">
+        <footer className="shrink-0 border-t border-border bg-canvas px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <ul className="flex flex-wrap gap-2">
             {email.attachments.map((att) =>
               att.blobId ? (
@@ -194,11 +284,13 @@ export function MessageView({
                       att.name ?? "attachment",
                       att.type,
                     )}
-                    className="inline-flex items-center gap-2 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors duration-150 hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    className="inline-flex items-center gap-2 rounded-md border border-border-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors duration-150 hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
-                    <Download className="size-3.5 text-ink-subtle" aria-hidden="true" />
-                    <span className="max-w-48 truncate">{att.name ?? "attachment"}</span>
-                    <span className="text-ink-subtle tabular-nums">{formatBytes(att.size)}</span>
+                    <Download className="size-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+                    <span className="max-w-52 truncate">{att.name ?? "attachment"}</span>
+                    <span className="shrink-0 text-ink-subtle tabular-nums">
+                      {formatBytes(att.size)}
+                    </span>
                   </a>
                 </li>
               ) : null,

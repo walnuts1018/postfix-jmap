@@ -14,23 +14,19 @@ export interface DialogProps {
   className?: string;
 }
 
-/**
- * Native modal <dialog> wrapper following modern-web-guidance:
- * browser handles top layer, focus containment, Esc dismissal, and focus restoration.
- */
 export function Dialog({ open, onClose, title, children, className }: DialogProps) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Backdrop className="fixed inset-0 z-40 bg-ink/35" />
-        <DialogPrimitive.Viewport className="fixed inset-0 z-50 grid place-items-center p-4">
+        <DialogPrimitive.Backdrop className="fixed inset-0 z-40 overscroll-contain bg-ink/35 transition-opacity duration-150" />
+        <DialogPrimitive.Viewport className="fixed inset-0 z-50 grid place-items-center overflow-y-auto overscroll-contain p-4">
           <DialogPrimitive.Popup
             className={cn(
-              "w-full max-w-md rounded-lg border border-border bg-surface text-ink shadow-lg",
+              "w-full max-w-md overflow-hidden rounded-xl bg-surface text-ink shadow-xl",
               className,
             )}
           >
-            <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
+            <div className="flex items-center justify-between gap-4 border-b border-border px-5 py-3.5">
               <DialogPrimitive.Title className="text-base font-semibold text-balance text-ink">
                 {title}
               </DialogPrimitive.Title>
@@ -42,7 +38,9 @@ export function Dialog({ open, onClose, title, children, className }: DialogProp
                 }
               />
             </div>
-            <div className="p-5">{children}</div>
+            <div className="max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain p-5">
+              {children}
+            </div>
           </DialogPrimitive.Popup>
         </DialogPrimitive.Viewport>
       </DialogPrimitive.Portal>

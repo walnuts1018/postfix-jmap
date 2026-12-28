@@ -11,29 +11,34 @@ export interface FolderTreeProps {
   onSelect: (mailboxId: string) => void;
 }
 
-function FolderIcon({ role }: { role: string | null }) {
+function FolderIcon({ role, active }: { role: string | null; active: boolean }) {
+  const className = cn("size-4 shrink-0", active ? "text-accent" : "text-ink-subtle");
   switch (role) {
     case "inbox":
-      return <Inbox className="size-4 shrink-0" aria-hidden="true" />;
+      return <Inbox className={className} aria-hidden="true" />;
     case "drafts":
-      return <FileEdit className="size-4 shrink-0" aria-hidden="true" />;
+      return <FileEdit className={className} aria-hidden="true" />;
     case "sent":
-      return <Send className="size-4 shrink-0" aria-hidden="true" />;
+      return <Send className={className} aria-hidden="true" />;
     case "junk":
-      return <AlertOctagon className="size-4 shrink-0" aria-hidden="true" />;
+      return <AlertOctagon className={className} aria-hidden="true" />;
     case "trash":
-      return <Trash2 className="size-4 shrink-0" aria-hidden="true" />;
+      return <Trash2 className={className} aria-hidden="true" />;
     case "archive":
-      return <Archive className="size-4 shrink-0" aria-hidden="true" />;
+      return <Archive className={className} aria-hidden="true" />;
     case null:
     default:
-      return <Folder className="size-4 shrink-0" aria-hidden="true" />;
+      return <Folder className={className} aria-hidden="true" />;
   }
 }
 
 export function FolderTree({ mailboxes, selectedMailboxId, onSelect }: FolderTreeProps) {
   return (
-    <nav aria-label="Folders" className="flex-1 overflow-y-auto p-3">
+    <nav
+      aria-label="Folders"
+      className="pane-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-2.5 py-3"
+    >
+      <div className="mb-1.5 px-1.5 text-xs font-medium text-ink-subtle">Folders</div>
       <ul className="space-y-0.5">
         {mailboxes.map((mb) => {
           const active = selectedMailboxId === mb.id;
@@ -44,17 +49,19 @@ export function FolderTree({ mailboxes, selectedMailboxId, onSelect }: FolderTre
                 onClick={() => onSelect(mb.id)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                  "flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                   active
-                    ? "bg-surface-muted font-medium text-ink"
-                    : "text-ink-muted hover:bg-surface-muted/70 hover:text-ink",
+                    ? "bg-accent-soft font-medium text-accent-ink"
+                    : "text-ink-muted hover:bg-surface-muted hover:text-ink",
                 )}
               >
-                <span className="flex min-w-0 items-center gap-2">
-                  <FolderIcon role={mb.role} />
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <FolderIcon role={mb.role} active={active} />
                   <span className="truncate">{mb.name}</span>
                 </span>
-                {mb.unreadEmails > 0 ? <Badge>{mb.unreadEmails}</Badge> : null}
+                {mb.unreadEmails > 0 ? (
+                  <Badge variant={active ? "accent" : "neutral"}>{mb.unreadEmails}</Badge>
+                ) : null}
               </button>
             </li>
           );

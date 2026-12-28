@@ -10,7 +10,7 @@ import {
   sendEmail,
   uploadBlob,
 } from "#/shared/api";
-import { formatBytes } from "#/shared/lib";
+import { cn, formatBytes } from "#/shared/lib";
 import { Button, Dialog, Input } from "#/shared/ui";
 
 interface UploadedAttachment {
@@ -48,6 +48,7 @@ export function Composer({
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [draftStatus, setDraftStatus] = useState<string>("");
+  const [isDragging, setIsDragging] = useState(false);
 
   const draftIds = useRef<Record<string, string>>({});
   const pendingSave = useRef<Promise<void>>(Promise.resolve());
@@ -99,7 +100,7 @@ export function Composer({
           if (id) draftIds.current[account.id] = id;
           setDraftStatus("Draft saved");
         })
-        .catch(() => setDraftStatus("Draft could not be saved"));
+        .catch(() => setDraftStatus("Could not save draft"));
     }, 3000);
     return () => window.clearTimeout(timerRef.current);
   }, [open, activeAccount, draftMailbox, to, subject, body, attachments]);
@@ -173,6 +174,7 @@ export function Composer({
 
   function handleDrop(e: DragEvent<HTMLDivElement>) {
     e.preventDefault();
+    setIsDragging(false);
     void handleFiles(e.dataTransfer.files);
   }
 
@@ -183,58 +185,76 @@ export function Composer({
 
   return (
     <Dialog open={open} onClose={onClose} title="Compose" className="max-w-2xl">
-      <div onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}>
-        <form onSubmit={handleSubmit} className="space-y-3">
-          <div>
-            <label htmlFor={fromId} className="mb-1 block text-xs font-medium text-ink-muted">
-              From
-            </label>
-            <select
-              id={fromId}
-              value={fromAccountId}
-              onChange={(e) => {
-                setFromAccountId(e.target.value);
-                setAttachments([]);
-              }}
-              className="h-9 w-full rounded-md border border-border bg-surface px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent"
-            >
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.displayName ? `${a.displayName} <${a.address}>` : a.address}
-                </option>
-              ))}
-            </select>
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setIsDragging(true);
+        }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={handleDrop}
+        className={cn(
+          "rounded-lg transition-colors duration-150",
+          isDragging ? "bg-accent-soft/50 outline-2 outline-accent outline-dashed" : "",
+        )}
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 items-center gap-1 sm:grid-cols-[4.5rem_1fr] sm:gap-3">
+              <label htmlFor={fromId} className="text-xs font-medium text-ink-muted">
+                From
+              </label>
+              <select
+                id={fromId}
+                value={fromAccountId}
+                onChange={(e) => {
+                  setFromAccountId(e.target.value);
+                  setAttachments([]);
+                }}
+                className="h-9 w-full rounded-md border border-border-strong bg-surface px-3 text-sm text-ink focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent"
+              >
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.displayName ? `${a.displayName} <${a.address}>` : a.address}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 items-center gap-1 sm:grid-cols-[4.5rem_1fr] sm:gap-3">
+              <label htmlFor={toId} className="text-xs font-medium text-ink-muted">
+                To
+              </label>
+              <Input
+                id={toId}
+                type="text"
+                inputMode="email"
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+                placeholder="name@example.com"
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-1 items-center gap-1 sm:grid-cols-[4.5rem_1fr] sm:gap-3">
+              <label htmlFor={subjId} className="text-xs font-medium text-ink-muted">
+                Subject
+              </label>
+              <Input
+                id={subjId}
+                type="text"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                placeholder="Subject"
+              />
+            </div>
           </div>
 
           <div>
-            <label htmlFor={toId} className="mb-1 block text-xs font-medium text-ink-muted">
-              To
-            </label>
-            <Input
-              id={toId}
-              type="text"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-              placeholder="recipient@example.com"
-              required
-            />
-          </div>
-
-          <div>
-            <label htmlFor={subjId} className="mb-1 block text-xs font-medium text-ink-muted">
-              Subject
-            </label>
-            <Input
-              id={subjId}
-              type="text"
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              placeholder="Subject"
-            />
-          </div>
-
-          <div>
-            <label htmlFor={bodyId} className="mb-1 block text-xs font-medium text-ink-muted">
+            <label htmlFor={bodyId} className="sr-only">
               Message
             </label>
             <textarea
@@ -242,7 +262,8 @@ export function Composer({
               value={body}
               onChange={(e) => setBody(e.target.value)}
               rows={10}
-              className="w-full rounded-md border border-border bg-surface p-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent"
+              placeholder="Write a message"
+              className="min-h-48 w-full resize-y rounded-md border border-border-strong bg-surface p-3 text-sm leading-relaxed text-ink placeholder:text-ink-subtle focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent"
             />
           </div>
 
@@ -253,15 +274,17 @@ export function Composer({
                   key={att.blobId}
                   className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-muted px-2.5 py-1 text-xs"
                 >
-                  <span className="max-w-40 truncate">{att.name}</span>
-                  <span className="text-ink-subtle tabular-nums">{formatBytes(att.size)}</span>
+                  <span className="max-w-44 truncate text-ink">{att.name}</span>
+                  <span className="shrink-0 text-ink-subtle tabular-nums">
+                    {formatBytes(att.size)}
+                  </span>
                   <button
                     type="button"
                     aria-label={`Remove ${att.name}`}
                     onClick={() =>
                       setAttachments((prev) => prev.filter((item) => item.blobId !== att.blobId))
                     }
-                    className="text-ink-subtle hover:text-ink"
+                    className="cursor-pointer rounded p-0.5 text-ink-subtle transition-colors duration-150 hover:bg-border hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
                   >
                     <X className="size-3.5" aria-hidden="true" />
                   </button>
@@ -271,14 +294,14 @@ export function Composer({
           ) : null}
 
           {error ? (
-            <p role="alert" className="text-xs text-danger">
+            <p role="alert" className="text-xs font-medium text-danger">
               {error}
             </p>
           ) : null}
 
-          <div className="flex items-center justify-between pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
             <div className="flex items-center gap-3">
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors duration-150 hover:bg-surface-muted">
+              <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors duration-150 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent hover:bg-surface-muted">
                 <Paperclip className="size-3.5" aria-hidden="true" />
                 Attach
                 <input
@@ -299,7 +322,7 @@ export function Composer({
               </Button>
               <Button type="submit" variant="primary" disabled={sendMutation.isPending}>
                 <Send className="size-3.5" aria-hidden="true" />
-                {sendMutation.isPending ? "Sending..." : "Send"}
+                {sendMutation.isPending ? "Sending…" : "Send"}
               </Button>
             </div>
           </div>

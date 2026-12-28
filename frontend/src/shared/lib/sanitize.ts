@@ -136,20 +136,22 @@ export function buildSandboxedSrcDoc(
 <style>
   html, body {
     margin: 0;
-    padding: 16px;
-    font-family: ui-sans-serif, system-ui, -apple-system, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+    padding: 20px 24px 32px;
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
     font-size: 14px;
     line-height: 1.65;
-    color: #0f172a;
+    color: #111827;
     background: #ffffff;
     overflow-wrap: break-word;
+    -webkit-font-smoothing: antialiased;
   }
   img { max-width: 100%; height: auto; }
   pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
-  pre { overflow-x: auto; padding: 12px; background: #f8fafc; border-radius: 6px; }
-  blockquote { margin: 8px 0; padding-left: 12px; border-left: 2px solid #cbd5e1; color: #475569; }
+  pre { overflow-x: auto; padding: 12px 14px; background: #f3f5f8; border: 1px solid #e2e8f0; border-radius: 6px; }
+  blockquote { margin: 10px 0; padding-left: 12px; border-left: 2px solid #cbd5e1; color: #475569; }
   table { border-collapse: collapse; max-width: 100%; }
-  a { color: #2563eb; }
+  a { color: #2563eb; text-underline-offset: 2px; }
+  hr { border: 0; border-top: 1px solid #e2e8f0; margin: 16px 0; }
 </style>
 </head>
 <body>${sanitizedBodyHtml}</body>

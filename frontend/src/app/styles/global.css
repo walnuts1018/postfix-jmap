@@ -1,17 +1,23 @@
 @import "tailwindcss";
 
 @theme {
-  --color-canvas: oklch(0.984 0.003 247.86);
+  --color-canvas: oklch(0.978 0.004 250);
   --color-surface: oklch(1 0 0);
-  --color-surface-muted: oklch(0.968 0.007 247.9);
-  --color-border: oklch(0.929 0.013 255.5);
-  --color-ink: oklch(0.208 0.042 265.75);
-  --color-ink-muted: oklch(0.446 0.043 257.28);
-  --color-ink-subtle: oklch(0.554 0.046 257.42);
-  --color-accent: oklch(0.546 0.245 262.88);
-  --color-accent-hover: oklch(0.488 0.243 264.38);
-  --color-danger: oklch(0.577 0.245 27.33);
-  --color-star: oklch(0.769 0.188 70.08);
+  --color-surface-muted: oklch(0.958 0.006 250);
+  --color-surface-hover: oklch(0.972 0.005 250);
+  --color-border: oklch(0.916 0.009 255);
+  --color-border-strong: oklch(0.835 0.014 255);
+  --color-ink: oklch(0.205 0.036 264);
+  --color-ink-muted: oklch(0.43 0.035 258);
+  --color-ink-subtle: oklch(0.51 0.032 258);
+  --color-accent: oklch(0.535 0.22 263);
+  --color-accent-hover: oklch(0.47 0.215 264);
+  --color-accent-soft: oklch(0.955 0.025 262);
+  --color-accent-ink: oklch(0.42 0.195 264);
+  --color-danger: oklch(0.555 0.225 26.5);
+  --color-danger-hover: oklch(0.49 0.215 26.5);
+  --color-danger-soft: oklch(0.962 0.022 25);
+  --color-star: oklch(0.71 0.17 70);
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, blinkmacsystemfont, "Segoe UI",
     "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
@@ -21,28 +27,26 @@
   color-scheme: light;
 }
 
-html,
-body {
-  height: 100%;
+html {
+  min-height: 100%;
   background-color: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  caret-color: var(--color-accent);
 }
 
-/* Required on both dialog:modal and dialog::backdrop so scroll gestures do not chain to the page behind. */
-dialog:modal {
-  overscroll-behavior: contain;
+body {
+  min-height: 100%;
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
 }
 
-dialog::backdrop {
-  overflow: hidden;
-  overscroll-behavior: contain;
-  background-color: oklch(0.208 0.042 265.75 / 0.4);
-}
-
-dialog:not([open]) {
-  display: none;
+/* Subtle themed scrollbars for independent app-shell panes. */
+.pane-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+  scrollbar-gutter: stable;
 }
 
 @media (prefers-reduced-motion: reduce) {
