@@ -12,6 +12,7 @@ import (
 	"mime"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -349,7 +350,7 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 			ct = parsed
 		}
 	}
-	if _, _, err := mime.ParseMediaType(ct); err != nil {
+	if parsed, _, err := mime.ParseMediaType(ct); err != nil || isActiveDownloadType(parsed) {
 		ct = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", ct)
@@ -363,6 +364,15 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", disposition)
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.Copy(w, rc)
+}
+
+func isActiveDownloadType(mediaType string) bool {
+	switch strings.ToLower(mediaType) {
+	case "text/html", "application/xhtml+xml", "image/svg+xml", "text/javascript", "application/javascript", "application/ecmascript", "text/ecmascript":
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *Server) sessionStateFor(ctx context.Context, sub string) string {
