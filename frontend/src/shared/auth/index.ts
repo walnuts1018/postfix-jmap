@@ -1,6 +1,7 @@
 export {
   buildLoginRedirect,
   clearSessionCookie,
+  clearOidcFlowCookie,
   getApiBaseUrl,
   getOidcConfig,
   getValidSession,

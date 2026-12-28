@@ -7,7 +7,6 @@ const OIDC_FLOW_COOKIE = "wm_oidc_flow";
 export interface SessionData {
   accessToken: string;
   refreshToken?: string;
-  idToken?: string;
   expiresAt: number;
   sub: string;
 }
@@ -72,7 +71,6 @@ function asSessionData(obj: Record<string, unknown> | null): SessionData | null 
   return {
     accessToken: obj["accessToken"],
     refreshToken: typeof obj["refreshToken"] === "string" ? obj["refreshToken"] : undefined,
-    idToken: typeof obj["idToken"] === "string" ? obj["idToken"] : undefined,
     expiresAt: obj["expiresAt"],
     sub: typeof obj["sub"] === "string" ? obj["sub"] : "",
   };
@@ -168,7 +166,11 @@ export async function handleOidcCallback(
   };
 
   const config = await getOidcConfig();
-  const tokens = await client.authorizationCodeGrant(config, new URL(request.url), {
+  const callbackUrl = new URL(
+    getEnv("OIDC_REDIRECT_URI", "https://mail.walnuts.dev/auth/callback"),
+  );
+  callbackUrl.search = new URL(request.url).search;
+  const tokens = await client.authorizationCodeGrant(config, callbackUrl, {
     pkceCodeVerifier: flow.codeVerifier,
     expectedState: flow.state,
     expectedNonce: flow.nonce,
@@ -179,13 +181,16 @@ export async function handleOidcCallback(
   const session: SessionData = {
     accessToken: tokens.access_token,
     refreshToken: tokens.refresh_token,
-    idToken: tokens.id_token,
     expiresAt: Date.now() + expiresIn * 1000,
     sub: claims?.sub ?? "",
   };
 
+  const sessionCookie = serializeCookie(SESSION_COOKIE, encrypt(session), 60 * 60 * 24 * 7);
+  if (Buffer.byteLength(sessionCookie) > 4096) {
+    throw new Error("Session cookie exceeds browser limit");
+  }
   return {
-    sessionCookie: serializeCookie(SESSION_COOKIE, encrypt(session), 60 * 60 * 24 * 7),
+    sessionCookie,
     clearFlowCookie: serializeCookie(OIDC_FLOW_COOKIE, "", 0),
   };
 }
@@ -215,7 +220,6 @@ export async function getValidSession(
     const updated: SessionData = {
       accessToken: tokens.access_token,
       refreshToken: tokens.refresh_token ?? session.refreshToken,
-      idToken: tokens.id_token ?? session.idToken,
       expiresAt: Date.now() + (tokens.expiresIn() ?? 3600) * 1000,
       sub: session.sub,
     };
@@ -230,4 +234,8 @@ export async function getValidSession(
 
 export function clearSessionCookie(): string {
   return serializeCookie(SESSION_COOKIE, "", 0);
+}
+
+export function clearOidcFlowCookie(): string {
+  return serializeCookie(OIDC_FLOW_COOKIE, "", 0);
 }
