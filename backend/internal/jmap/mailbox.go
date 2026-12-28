@@ -2,6 +2,7 @@ package jmap
 
 import (
 	"context"
+	"github.com/stephenafamo/bob"
 	"strconv"
 
 	"github.com/walnuts1018/postfix-jmap/internal/domain"
@@ -204,7 +205,12 @@ func (s *Server) mailboxSet(ctx context.Context, p domain.Principal, args map[st
 				parentID = &resolved
 			}
 			sortOrder := getIntArg(obj, "sortOrder", 100)
-			id, err := postgres.CreateMailboxTx(ctx, tx, acct.ID, parentID, name, sortOrder, newModseq)
+			var id string
+			err := postgres.WithSavepoint(ctx, tx, func(exec bob.Executor) error {
+				var err error
+				id, err = postgres.CreateMailboxTx(ctx, exec, acct.ID, parentID, name, sortOrder, newModseq)
+				return err
+			})
 			if err != nil {
 				notCreated[clientID] = SetError{Type: "serverFail", Description: err.Error()}
 				continue
@@ -240,7 +246,9 @@ func (s *Server) mailboxSet(ctx context.Context, p domain.Principal, args map[st
 					parentID = &resolved
 				}
 			}
-			if err := postgres.UpdateMailboxTx(ctx, tx, acct.ID, id, namePtr, sortPtr, parentID, hasParent, newModseq); err != nil {
+			if err := postgres.WithSavepoint(ctx, tx, func(exec bob.Executor) error {
+				return postgres.UpdateMailboxTx(ctx, exec, acct.ID, id, namePtr, sortPtr, parentID, hasParent, newModseq)
+			}); err != nil {
 				notUpdated[id] = SetError{Type: "serverFail", Description: err.Error()}
 				continue
 			}
@@ -260,7 +268,9 @@ func (s *Server) mailboxSet(ctx context.Context, p domain.Principal, args map[st
 				notDestroyed[id] = SetError{Type: "forbidden", Description: "cannot destroy system mailbox"}
 				continue
 			}
-			if err := postgres.SoftDeleteMailboxTx(ctx, tx, acct.ID, id, newModseq); err != nil {
+			if err := postgres.WithSavepoint(ctx, tx, func(exec bob.Executor) error {
+				return postgres.SoftDeleteMailboxTx(ctx, exec, acct.ID, id, newModseq)
+			}); err != nil {
 				notDestroyed[id] = SetError{Type: "serverFail", Description: err.Error()}
 				continue
 			}

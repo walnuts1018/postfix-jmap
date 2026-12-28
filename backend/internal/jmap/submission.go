@@ -196,13 +196,17 @@ func (s *Server) submissionSet(ctx context.Context, p domain.Principal, args map
 			if onSuccessUpdate != nil {
 				if rawPatch, exists := onSuccessUpdate["#"+clientID]; exists {
 					if patch, ok := rawPatch.(map[string]any); ok {
-						_ = applyEmailPatch(ctx, s.db, tx, acct.ID, email.ID, newModseq, patch)
+						if err := applyEmailPatch(ctx, s.db, tx, acct.ID, email.ID, newModseq, patch); err != nil {
+							return errorInvocation(callID, "serverFail", err.Error())
+						}
 					}
 				}
 			}
 			for _, destroyRef := range onSuccessDestroy {
 				if destroyRef == "#"+clientID || destroyRef == clientID {
-					_ = postgres.SoftDeleteEmailTx(ctx, tx, acct.ID, email.ID, newModseq)
+					if err := postgres.SoftDeleteEmailTx(ctx, tx, acct.ID, email.ID, newModseq); err != nil {
+						return errorInvocation(callID, "serverFail", err.Error())
+					}
 				}
 			}
 		}
