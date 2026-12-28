@@ -62,10 +62,10 @@ importers:
     devDependencies:
       '@feature-sliced/steiger-plugin':
         specifier: 0.9.0
-        version: 0.9.0(typescript@5.9.3)
+        version: 0.9.0(typescript@7.1.2)
       '@markuplint/jsx-parser':
         specifier: 5.11.0
-        version: 5.11.0(typescript@5.9.3)(typescript@7.1.2)
+        version: 5.11.0(typescript@7.1.2)(typescript@7.1.2)
       '@markuplint/react-spec':
         specifier: 5.11.0
         version: 5.11.0
@@ -92,7 +92,7 @@ importers:
         version: 1.4.0(eslint@10.17.0(jiti@2.7.0))
       markuplint:
         specifier: 5.11.0
-        version: 5.11.0(@markuplint/jsx-parser@5.11.0(typescript@5.9.3)(typescript@7.1.2))
+        version: 5.11.0(@markuplint/jsx-parser@5.11.0(typescript@7.1.2)(typescript@7.1.2))
       oxfmt:
         specifier: 0.83.0
         version: 0.83.0
@@ -107,7 +107,7 @@ importers:
         version: 7.1.2000
       steiger:
         specifier: 0.11.0
-        version: 0.11.0(typescript@5.9.3)
+        version: 0.11.0(typescript@7.1.2)
       stylelint:
         specifier: 18.2.0
         version: 18.2.0
@@ -118,8 +118,8 @@ importers:
         specifier: 41.1.0
         version: 41.1.0(stylelint@18.2.0)
       typescript:
-        specifier: ^5.9.3
-        version: 5.9.3
+        specifier: ^7.1.2
+        version: 7.1.2
       vite:
         specifier: ^8.4.5
         version: 8.4.5(@types/node@24.19.5)(jiti@2.7.0)
@@ -2994,13 +2994,13 @@ snapshots:
     dependencies:
       typescript: 5.9.3
 
-  '@feature-sliced/steiger-plugin@0.9.0(typescript@5.9.3)':
+  '@feature-sliced/steiger-plugin@0.9.0(typescript@7.1.2)':
     dependencies:
       '@feature-sliced/filesystem': 3.1.1
       '@steiger/toolkit': 0.2.4
       fastest-levenshtein: 1.0.16
       pluralize: 8.0.0
-      tsconfck: 3.1.6(typescript@5.9.3)
+      tsconfck: 3.1.6(typescript@7.1.2)
       web-tree-sitter: 0.26.13
     transitivePeerDependencies:
       - typescript
@@ -3116,13 +3116,13 @@ snapshots:
 
   '@markuplint/i18n@5.10.0': {}
 
-  '@markuplint/jsx-parser@5.11.0(typescript@5.9.3)(typescript@7.1.2)':
+  '@markuplint/jsx-parser@5.11.0(typescript@7.1.2)(typescript@7.1.2)':
     dependencies:
       '@markuplint/html-parser': 5.11.0
       '@markuplint/ml-ast': 5.10.0
       '@markuplint/parser-utils': 5.11.0
       '@typescript-eslint/types': 8.75.0
-      '@typescript-eslint/typescript-estree': 8.75.0(typescript@5.9.3)(typescript@7.1.2)
+      '@typescript-eslint/typescript-estree': 8.75.0(typescript@7.1.2)(typescript@7.1.2)
     transitivePeerDependencies:
       - '@typescript/native'
       - supports-color
@@ -3790,33 +3790,33 @@ snapshots:
   '@types/trusted-types@2.0.7':
     optional: true
 
-  '@typescript-eslint/project-service@8.75.0(typescript@5.9.3)':
+  '@typescript-eslint/project-service@8.75.0(typescript@7.1.2)':
     dependencies:
-      '@typescript-eslint/tsconfig-utils': 8.75.0(typescript@5.9.3)
+      '@typescript-eslint/tsconfig-utils': 8.75.0(typescript@7.1.2)
       '@typescript-eslint/types': 8.75.0
       debug: 4.4.3
-      typescript: 5.9.3
+      typescript: 7.1.2
     transitivePeerDependencies:
       - supports-color
 
-  '@typescript-eslint/tsconfig-utils@8.75.0(typescript@5.9.3)':
+  '@typescript-eslint/tsconfig-utils@8.75.0(typescript@7.1.2)':
     dependencies:
-      typescript: 5.9.3
+      typescript: 7.1.2
 
   '@typescript-eslint/types@8.75.0': {}
 
-  '@typescript-eslint/typescript-estree@8.75.0(typescript@5.9.3)(typescript@7.1.2)':
+  '@typescript-eslint/typescript-estree@8.75.0(typescript@7.1.2)(typescript@7.1.2)':
     dependencies:
-      '@typescript-eslint/project-service': 8.75.0(typescript@5.9.3)
-      '@typescript-eslint/tsconfig-utils': 8.75.0(typescript@5.9.3)
+      '@typescript-eslint/project-service': 8.75.0(typescript@7.1.2)
+      '@typescript-eslint/tsconfig-utils': 8.75.0(typescript@7.1.2)
       '@typescript-eslint/types': 8.75.0
       '@typescript-eslint/visitor-keys': 8.75.0
       debug: 4.4.3
       minimatch: 11.0.20
       semver: 7.8.6
       tinyglobby: 0.2.17
-      ts-api-utils: 2.5.0(typescript@5.9.3)
-      typescript: 5.9.3
+      ts-api-utils: 2.5.0(typescript@7.1.2)
+      typescript: 7.1.2
     optionalDependencies:
       '@typescript/native': typescript@7.1.2
     transitivePeerDependencies:
@@ -4479,7 +4479,7 @@ snapshots:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  markuplint@5.11.0(@markuplint/jsx-parser@5.11.0(typescript@5.9.3)(typescript@7.1.2)):
+  markuplint@5.11.0(@markuplint/jsx-parser@5.11.0(typescript@7.1.2)(typescript@7.1.2)):
     dependencies:
       '@markuplint/cli-utils': 5.3.0
       '@markuplint/file-resolver': 5.11.0
@@ -4501,7 +4501,7 @@ snapshots:
       strip-ansi: 7.2.0
       type-fest: 6.0.3
     optionalDependencies:
-      '@markuplint/jsx-parser': 5.11.0(typescript@5.9.3)(typescript@7.1.2)
+      '@markuplint/jsx-parser': 5.11.0(typescript@7.1.2)(typescript@7.1.2)
     transitivePeerDependencies:
       - supports-color
 
@@ -4833,10 +4833,10 @@ snapshots:
 
   srvx@1.0.11: {}
 
-  steiger@0.11.0(typescript@5.9.3):
+  steiger@0.11.0(typescript@7.1.2):
     dependencies:
       '@clack/prompts': 0.9.1
-      '@feature-sliced/steiger-plugin': 0.9.0(typescript@5.9.3)
+      '@feature-sliced/steiger-plugin': 0.9.0(typescript@7.1.2)
       chokidar: 4.0.3
       cosmiconfig: 10.0.1
       effector: 23.5.2
@@ -4928,13 +4928,13 @@ snapshots:
     dependencies:
       is-number: 7.0.0
 
-  ts-api-utils@2.5.0(typescript@5.9.3):
+  ts-api-utils@2.5.0(typescript@7.1.2):
     dependencies:
-      typescript: 5.9.3
+      typescript: 7.1.2
 
-  tsconfck@3.1.6(typescript@5.9.3):
+  tsconfck@3.1.6(typescript@7.1.2):
     optionalDependencies:
-      typescript: 5.9.3
+      typescript: 7.1.2
 
   type-check@0.4.0:
     dependencies:
