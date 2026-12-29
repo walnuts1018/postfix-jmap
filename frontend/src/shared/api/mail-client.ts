@@ -651,3 +651,41 @@ export async function deleteAccountGrant(accountId: string, zitadelSub: string):
     },
   );
 }
+
+export interface VapidPublicKeyResponse {
+  enabled: boolean;
+  publicKey: string;
+}
+
+export async function getVapidPublicKey(): Promise<VapidPublicKeyResponse> {
+  const res = expectRecord(await fetchJson("/proxy/api/v1/push/vapid-public-key"), "VAPID key");
+  if (typeof res.enabled !== "boolean" || typeof res.publicKey !== "string") {
+    throw new Error("Invalid VAPID key response");
+  }
+  return {
+    enabled: res.enabled,
+    publicKey: res.publicKey,
+  };
+}
+
+export interface PushSubscriptionPayload {
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+}
+
+export async function registerPushSubscription(sub: PushSubscriptionPayload): Promise<void> {
+  await fetchJson("/proxy/api/v1/push/subscriptions", {
+    method: "POST",
+    body: JSON.stringify(sub),
+  });
+}
+
+export async function unregisterPushSubscription(endpoint: string): Promise<void> {
+  await fetchJson("/proxy/api/v1/push/subscriptions", {
+    method: "DELETE",
+    body: JSON.stringify({ endpoint }),
+  });
+}

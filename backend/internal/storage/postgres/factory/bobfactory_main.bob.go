@@ -16,16 +16,17 @@ import (
 )
 
 type Factory struct {
-	baseAccountBlobMods     AccountBlobModSlice
-	baseAccountGrantMods    AccountGrantModSlice
-	baseAccountMods         AccountModSlice
-	baseBlobMods            BlobModSlice
-	baseEmailMailboxMods    EmailMailboxModSlice
-	baseEmailSubmissionMods EmailSubmissionModSlice
-	baseEmailMods           EmailModSlice
-	baseMailboxMods         MailboxModSlice
-	baseOutboxEventMods     OutboxEventModSlice
-	baseThreadMods          ThreadModSlice
+	baseAccountBlobMods      AccountBlobModSlice
+	baseAccountGrantMods     AccountGrantModSlice
+	baseAccountMods          AccountModSlice
+	baseBlobMods             BlobModSlice
+	baseEmailMailboxMods     EmailMailboxModSlice
+	baseEmailSubmissionMods  EmailSubmissionModSlice
+	baseEmailMods            EmailModSlice
+	baseMailboxMods          MailboxModSlice
+	baseOutboxEventMods      OutboxEventModSlice
+	basePushSubscriptionMods PushSubscriptionModSlice
+	baseThreadMods           ThreadModSlice
 }
 
 func New() *Factory {
@@ -525,6 +526,41 @@ func (f *Factory) fromExistingOutboxEvent(ctx context.Context, m *models.OutboxE
 	return o
 }
 
+func (f *Factory) NewPushSubscription(mods ...PushSubscriptionMod) *PushSubscriptionTemplate {
+	return f.NewPushSubscriptionWithContext(context.Background(), mods...)
+}
+
+func (f *Factory) NewPushSubscriptionWithContext(ctx context.Context, mods ...PushSubscriptionMod) *PushSubscriptionTemplate {
+	o := &PushSubscriptionTemplate{f: f}
+
+	if f != nil {
+		f.basePushSubscriptionMods.Apply(ctx, o)
+	}
+
+	PushSubscriptionModSlice(mods).Apply(ctx, o)
+
+	return o
+}
+
+func (f *Factory) FromExistingPushSubscription(ctx context.Context, m *models.PushSubscription) *PushSubscriptionTemplate {
+	return f.fromExistingPushSubscription(ctx, m)
+}
+
+func (f *Factory) fromExistingPushSubscription(ctx context.Context, m *models.PushSubscription) *PushSubscriptionTemplate {
+	o := &PushSubscriptionTemplate{f: f, alreadyPersisted: true}
+
+	o.ID = func() uuid.UUID { return m.ID }
+	o.ZitadelSub = func() string { return m.ZitadelSub }
+	o.Endpoint = func() string { return m.Endpoint }
+	o.P256DH = func() string { return m.P256DH }
+	o.Auth = func() string { return m.Auth }
+	o.UserAgent = func() string { return m.UserAgent }
+	o.CreatedAt = func() time.Time { return m.CreatedAt }
+	o.UpdatedAt = func() time.Time { return m.UpdatedAt }
+
+	return o
+}
+
 func (f *Factory) NewThread(mods ...ThreadMod) *ThreadTemplate {
 	return f.NewThreadWithContext(context.Background(), mods...)
 }
@@ -645,6 +681,14 @@ func (f *Factory) ClearBaseOutboxEventMods() {
 
 func (f *Factory) AddBaseOutboxEventMod(mods ...OutboxEventMod) {
 	f.baseOutboxEventMods = append(f.baseOutboxEventMods, mods...)
+}
+
+func (f *Factory) ClearBasePushSubscriptionMods() {
+	f.basePushSubscriptionMods = nil
+}
+
+func (f *Factory) AddBasePushSubscriptionMod(mods ...PushSubscriptionMod) {
+	f.basePushSubscriptionMods = append(f.basePushSubscriptionMods, mods...)
 }
 
 func (f *Factory) ClearBaseThreadMods() {

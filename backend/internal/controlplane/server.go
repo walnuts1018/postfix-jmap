@@ -21,13 +21,19 @@ var (
 	localPartSingleRe = regexp.MustCompile(`^[a-z0-9]$`)
 )
 
-// Server handles /api/v1/accounts and /grants control-plane endpoints.
+// Server handles /api/v1/accounts, /grants, and /push control-plane endpoints.
 type Server struct {
 	db                *postgres.DB
 	rateLimiter       *auth.RateLimiter
 	mailDomain        string
 	reserved          map[string]struct{}
 	createAcctPerHour int
+	vapidPublicKey    string
+}
+
+// SetVAPIDPublicKey configures the VAPID public key exposed to Web Push clients.
+func (s *Server) SetVAPIDPublicKey(key string) {
+	s.vapidPublicKey = strings.TrimSpace(key)
 }
 
 // NewServer constructs a control plane HTTP handler.
@@ -50,6 +56,9 @@ func (s *Server) Mount(r chi.Router) {
 	r.Get("/accounts/{accountId}/grants", s.listGrants)
 	r.Put("/accounts/{accountId}/grants/{zitadelSub}", s.upsertGrant)
 	r.Delete("/accounts/{accountId}/grants/{zitadelSub}", s.deleteGrant)
+	r.Get("/push/vapid-public-key", s.getVAPIDPublicKey)
+	r.Post("/push/subscriptions", s.upsertPushSubscription)
+	r.Delete("/push/subscriptions", s.deletePushSubscription)
 }
 
 // ValidateLocalPart normalizes and checks localPart against syntax rules and reserved words.

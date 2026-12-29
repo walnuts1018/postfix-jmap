@@ -677,19 +677,28 @@ export function MailPage() {
           </div>
           <div className="flex items-center justify-between gap-1 px-1">
             <LanguageSwitcher />
-            {mailNotifications.permission === "granted" ? (
-              <span className="inline-flex items-center gap-1 text-xs text-ink-subtle">
-                <Bell className="size-3.5" aria-hidden="true" />
-                {t("mail.notificationsEnabled")}
-              </span>
+            {!mailNotifications.pushSupported ? (
+              <span className="text-xs text-ink-subtle">{t("mail.notificationsUnsupported")}</span>
             ) : mailNotifications.permission === "denied" ? (
               <span className="text-xs text-ink-subtle">{t("mail.notificationsBlocked")}</span>
+            ) : mailNotifications.pushSubscribed ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs text-ink-muted"
+                disabled={mailNotifications.pushBusy}
+                onClick={() => void mailNotifications.disableNotifications()}
+              >
+                <Bell className="size-3.5" aria-hidden="true" />
+                {t("mail.disableNotifications")}
+              </Button>
             ) : (
               <Button
                 variant="ghost"
                 size="sm"
                 className="h-7 px-2 text-xs text-ink-muted"
-                onClick={() => void mailNotifications.requestPermission()}
+                disabled={mailNotifications.pushBusy}
+                onClick={() => void mailNotifications.enableNotifications()}
               >
                 <Bell className="size-3.5" aria-hidden="true" />
                 {t("mail.enableNotifications")}

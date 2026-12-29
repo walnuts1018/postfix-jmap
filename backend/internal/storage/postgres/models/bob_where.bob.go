@@ -17,38 +17,41 @@ var (
 )
 
 func Where[Q psql.Filterable]() struct {
-	AccountBlobs     accountBlobWhere[Q]
-	AccountGrants    accountGrantWhere[Q]
-	Accounts         accountWhere[Q]
-	Blobs            blobWhere[Q]
-	EmailMailboxes   emailMailboxWhere[Q]
-	EmailSubmissions emailSubmissionWhere[Q]
-	Emails           emailWhere[Q]
-	Mailboxes        mailboxWhere[Q]
-	OutboxEvents     outboxEventWhere[Q]
-	Threads          threadWhere[Q]
+	AccountBlobs      accountBlobWhere[Q]
+	AccountGrants     accountGrantWhere[Q]
+	Accounts          accountWhere[Q]
+	Blobs             blobWhere[Q]
+	EmailMailboxes    emailMailboxWhere[Q]
+	EmailSubmissions  emailSubmissionWhere[Q]
+	Emails            emailWhere[Q]
+	Mailboxes         mailboxWhere[Q]
+	OutboxEvents      outboxEventWhere[Q]
+	PushSubscriptions pushSubscriptionWhere[Q]
+	Threads           threadWhere[Q]
 } {
 	return struct {
-		AccountBlobs     accountBlobWhere[Q]
-		AccountGrants    accountGrantWhere[Q]
-		Accounts         accountWhere[Q]
-		Blobs            blobWhere[Q]
-		EmailMailboxes   emailMailboxWhere[Q]
-		EmailSubmissions emailSubmissionWhere[Q]
-		Emails           emailWhere[Q]
-		Mailboxes        mailboxWhere[Q]
-		OutboxEvents     outboxEventWhere[Q]
-		Threads          threadWhere[Q]
+		AccountBlobs      accountBlobWhere[Q]
+		AccountGrants     accountGrantWhere[Q]
+		Accounts          accountWhere[Q]
+		Blobs             blobWhere[Q]
+		EmailMailboxes    emailMailboxWhere[Q]
+		EmailSubmissions  emailSubmissionWhere[Q]
+		Emails            emailWhere[Q]
+		Mailboxes         mailboxWhere[Q]
+		OutboxEvents      outboxEventWhere[Q]
+		PushSubscriptions pushSubscriptionWhere[Q]
+		Threads           threadWhere[Q]
 	}{
-		AccountBlobs:     buildAccountBlobWhere[Q](AccountBlobs.Columns),
-		AccountGrants:    buildAccountGrantWhere[Q](AccountGrants.Columns),
-		Accounts:         buildAccountWhere[Q](Accounts.Columns),
-		Blobs:            buildBlobWhere[Q](Blobs.Columns),
-		EmailMailboxes:   buildEmailMailboxWhere[Q](EmailMailboxes.Columns),
-		EmailSubmissions: buildEmailSubmissionWhere[Q](EmailSubmissions.Columns),
-		Emails:           buildEmailWhere[Q](Emails.Columns),
-		Mailboxes:        buildMailboxWhere[Q](Mailboxes.Columns),
-		OutboxEvents:     buildOutboxEventWhere[Q](OutboxEvents.Columns),
-		Threads:          buildThreadWhere[Q](Threads.Columns),
+		AccountBlobs:      buildAccountBlobWhere[Q](AccountBlobs.Columns),
+		AccountGrants:     buildAccountGrantWhere[Q](AccountGrants.Columns),
+		Accounts:          buildAccountWhere[Q](Accounts.Columns),
+		Blobs:             buildBlobWhere[Q](Blobs.Columns),
+		EmailMailboxes:    buildEmailMailboxWhere[Q](EmailMailboxes.Columns),
+		EmailSubmissions:  buildEmailSubmissionWhere[Q](EmailSubmissions.Columns),
+		Emails:            buildEmailWhere[Q](Emails.Columns),
+		Mailboxes:         buildMailboxWhere[Q](Mailboxes.Columns),
+		OutboxEvents:      buildOutboxEventWhere[Q](OutboxEvents.Columns),
+		PushSubscriptions: buildPushSubscriptionWhere[Q](PushSubscriptions.Columns),
+		Threads:           buildThreadWhere[Q](Threads.Columns),
 	}
 }

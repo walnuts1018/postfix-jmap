@@ -19,6 +19,10 @@ export const Route = createRootRoute({
       { name: "theme-color", content: "#f7f9fc" },
       { title: "walnuts-mail" },
     ],
+    links: [
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" },
+    ],
   }),
   component: RootComponent,
 });

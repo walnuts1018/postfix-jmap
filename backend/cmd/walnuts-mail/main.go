@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/SherClockHolmes/webpush-go"
 	"github.com/emersion/go-smtp"
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -42,10 +43,19 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: walnuts-mail <api|ingress|worker|migrate> [args]")
+		fmt.Fprintln(os.Stderr, "usage: walnuts-mail <api|ingress|worker|migrate|vapid-keygen> [args]")
 		os.Exit(2)
 	}
 	cmd := os.Args[1]
+	if cmd == "vapid-keygen" {
+		priv, pub, err := webpush.GenerateVAPIDKeys()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "generate vapid keys: %v\n", err)
+			os.Exit(1)
+		}
+		_, _ = fmt.Fprintf(os.Stdout, "VAPID_PUBLIC_KEY=%s\nVAPID_PRIVATE_KEY=%s\n", pub, priv)
+		return
+	}
 	cfg, err := config.Load()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "load config: %v\n", err)
@@ -117,6 +127,9 @@ func runAPI(ctx context.Context, cfg config.Config) error {
 	hub := jmap.NewHub()
 	jmapSrv := jmap.NewServer(cfg, db, s3Store, rl, hub, metrics)
 	cpSrv := controlplane.NewServer(db, rl, cfg.MailDomain, cfg.ReservedLocalParts, cfg.CreateAcctPerHour)
+	if cfg.VAPIDPublicKey != "" && cfg.VAPIDPrivateKey != "" {
+		cpSrv.SetVAPIDPublicKey(cfg.VAPIDPublicKey)
+	}
 
 	if cfg.RabbitMQURL != "" {
 		go subscribeStateChanges(ctx, cfg.RabbitMQURL, cfg.PodName, hub)
@@ -330,6 +343,16 @@ func runWorker(ctx context.Context, cfg config.Config) error {
 	g.Go(func() error { return blobGC.Run(gctx) })
 	g.Go(func() error { return outbox.Run(gctx) })
 	g.Go(func() error { return delivery.Run(gctx) })
+	if cfg.VAPIDPublicKey != "" && cfg.VAPIDPrivateKey != "" {
+		pushCh, err := conn.Channel()
+		if err != nil {
+			return err
+		}
+		defer func() { _ = pushCh.Close() }()
+		pushWorker := worker.NewPushWorker(db, pushCh, cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey, cfg.VAPIDSubscriber)
+		slog.Info("starting push worker")
+		g.Go(func() error { return pushWorker.Run(gctx) })
+	}
 	return g.Wait()
 }
 

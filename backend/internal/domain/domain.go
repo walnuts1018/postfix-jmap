@@ -234,7 +234,29 @@ type EmailSubmission struct {
 const (
 	TopicOutboundDelivery = "outbound.delivery"
 	TopicStateChange      = "events.state_change"
+	TopicPushNotify       = "mail.push"
 )
+
+// PushSubscription represents a Web Push subscription stored per user device.
+type PushSubscription struct {
+	ID         string    `json:"id"`
+	ZitadelSub string    `json:"zitadelSub"`
+	Endpoint   string    `json:"endpoint"`
+	P256DH     string    `json:"p256dh"`
+	Auth       string    `json:"auth"`
+	UserAgent  string    `json:"userAgent"`
+	CreatedAt  time.Time `json:"createdAt"`
+	UpdatedAt  time.Time `json:"updatedAt"`
+}
+
+// PushNotifyEvent is queued in RabbitMQ mail.push when an email arrives in Inbox.
+type PushNotifyEvent struct {
+	AccountID string `json:"accountId"`
+	MailboxID string `json:"mailboxId"`
+	EmailID   string `json:"emailId"`
+	Sender    string `json:"sender"`
+	Subject   string `json:"subject"`
+}
 
 // StateChangeEvent is fanned out to all API pods via RabbitMQ mail.events.
 type StateChangeEvent struct {

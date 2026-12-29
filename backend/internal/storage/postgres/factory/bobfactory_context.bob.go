@@ -63,6 +63,9 @@ var (
 	// Relationship Contexts for outbox_events
 	outboxEventWithParentsCascadingCtx = newContextual[bool]("outboxEventWithParentsCascading")
 
+	// Relationship Contexts for push_subscriptions
+	pushSubscriptionWithParentsCascadingCtx = newContextual[bool]("pushSubscriptionWithParentsCascading")
+
 	// Relationship Contexts for threads
 	threadWithParentsCascadingCtx = newContextual[bool]("threadWithParentsCascading")
 	threadRelEmailsCtx            = newContextual[bool]("emails.threads.emails.emails_thread_id_fkey")

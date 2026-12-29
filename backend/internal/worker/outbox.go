@@ -87,6 +87,9 @@ func (p *OutboxPoller) flushOnce(ctx context.Context) error {
 		case domain.TopicStateChange:
 			exchange = mq.ExchangeEvents
 			routingKey = mq.RoutingState
+		case domain.TopicPushNotify:
+			exchange = mq.ExchangeEvents
+			routingKey = mq.RoutingPush
 		default:
 			slog.Warn("unknown outbox topic; marking published", "topic", evt.Topic, "id", evt.ID)
 			publishedIDs = append(publishedIDs, evt.ID)

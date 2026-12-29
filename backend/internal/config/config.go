@@ -53,6 +53,11 @@ type Config struct {
 	WebOriginHost      string
 	ReservedLocalParts map[string]struct{}
 
+	// Web Push (VAPID)
+	VAPIDPublicKey  string
+	VAPIDPrivateKey string
+	VAPIDSubscriber string
+
 	// API Server
 	APIListenAddr string
 
@@ -104,6 +109,9 @@ func Load() (Config, error) {
 		PublicJMAPBaseURL:         strings.TrimRight(envOr("PUBLIC_JMAP_BASE_URL", "https://jmap.walnuts.dev"), "/"),
 		PublicJMAPWSURL:           envOr("PUBLIC_JMAP_WS_URL", "wss://jmap.walnuts.dev/jmap/ws"),
 		ReservedLocalParts:        parseSet(defaultReservedLocalParts),
+		VAPIDPublicKey:            envOr("VAPID_PUBLIC_KEY", ""),
+		VAPIDPrivateKey:           envOr("VAPID_PRIVATE_KEY", ""),
+		VAPIDSubscriber:           envOr("VAPID_SUBSCRIBER", ""),
 		APIListenAddr:             envOr("API_LISTEN_ADDR", ":8080"),
 		LMTPListenAddr:            envOr("LMTP_LISTEN_ADDR", ":2024"),
 		SubmissionListenAddr:      envOr("SUBMISSION_LISTEN_ADDR", ":587"),

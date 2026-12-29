@@ -21,6 +21,9 @@ const (
 
 	ExchangeEvents = "mail.events"
 	RoutingState   = "state.change"
+
+	QueuePush   = "mail.push"
+	RoutingPush = "push.notify"
 )
 
 // RetryTier defines a delayed retry queue routed back to the delivery queue via DLX.
@@ -78,6 +81,13 @@ func DeclareTopology(ch *amqp.Channel) error {
 	}
 	if err := ch.QueueBind(QueueOutboundDead, RoutingDead, ExchangeOutboundDLX, false, nil); err != nil {
 		return fmt.Errorf("bind queue %s: %w", QueueOutboundDead, err)
+	}
+
+	if _, err := ch.QueueDeclare(QueuePush, true, false, false, false, nil); err != nil {
+		return fmt.Errorf("declare queue %s: %w", QueuePush, err)
+	}
+	if err := ch.QueueBind(QueuePush, RoutingPush, ExchangeEvents, false, nil); err != nil {
+		return fmt.Errorf("bind queue %s: %w", QueuePush, err)
 	}
 
 	for _, tier := range RetryTiers {

@@ -200,7 +200,7 @@ func (b *LMTPBackend) Deliver(ctx context.Context, raw []byte, recipients []doma
 			return err
 		}
 
-		_, err = postgres.InsertEmailTx(ctx, tx, postgres.InsertEmailParams{
+		emailID, err := postgres.InsertEmailTx(ctx, tx, postgres.InsertEmailParams{
 			AccountID:     acct.ID,
 			ThreadID:      threadID,
 			RawBlobID:     rawBlobID,
@@ -235,6 +235,13 @@ func (b *LMTPBackend) Deliver(ctx context.Context, raw []byte, recipients []doma
 			return err
 		}
 
+		if evt, ok := buildPushNotifyEvent(targetRole, acct.ID, mailboxID, emailID, parsed.From, parsed.Subject); ok {
+			if err := postgres.EnqueueOutbox(ctx, tx, domain.TopicPushNotify, evt); err != nil {
+				_ = tx.Rollback(ctx)
+				return err
+			}
+		}
+
 		if err := tx.Commit(ctx); err != nil {
 			return err
 		}
@@ -256,6 +263,27 @@ func assignBlobID(part *domain.BodyPart, targetPartID, blobID string) bool {
 		}
 	}
 	return false
+}
+
+func buildPushNotifyEvent(targetRole, accountID, mailboxID, emailID string, from []domain.EmailAddress, subject string) (domain.PushNotifyEvent, bool) {
+	if targetRole != "inbox" {
+		return domain.PushNotifyEvent{}, false
+	}
+	sender := ""
+	if len(from) > 0 {
+		if from[0].Name != nil && strings.TrimSpace(*from[0].Name) != "" {
+			sender = strings.TrimSpace(*from[0].Name)
+		} else {
+			sender = strings.TrimSpace(from[0].Email)
+		}
+	}
+	return domain.PushNotifyEvent{
+		AccountID: accountID,
+		MailboxID: mailboxID,
+		EmailID:   emailID,
+		Sender:    sender,
+		Subject:   subject,
+	}, true
 }
 
 func cloneBodyPart(part domain.BodyPart) domain.BodyPart {
