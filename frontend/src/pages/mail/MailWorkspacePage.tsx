@@ -6,7 +6,7 @@ import {
 } from "@kyralabs/m3exp-web/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useAccountsQuery } from "#/entities/account";
@@ -70,6 +70,8 @@ export function MailWorkspacePage({
   const sizeClass = useWindowSizeClass();
   const isSinglePane = sizeClass.widthClass === "compact" || sizeClass.widthClass === "medium";
   const navigator = useListDetailPaneScaffoldNavigator<string>();
+  const navigatorRef = useRef(navigator);
+  navigatorRef.current = navigator;
 
   const { isDark } = useThemeMode();
   const { density, swipeRight, swipeLeft, shortcutsEnabled } = useAppearancePrefs();
@@ -81,6 +83,7 @@ export function MailWorkspacePage({
   const [focusedIndex, setFocusedIndex] = useState(0);
   const [limit, setLimit] = useState(50);
   const [composerOpen, setComposerOpen] = useState(false);
+  const [composerSessionId, setComposerSessionId] = useState(0);
   const [composerInitial, setComposerInitial] = useState<ComposerInitialState | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -160,12 +163,15 @@ export function MailWorkspacePage({
 
   // Keep ListDetailPaneScaffold synchronized with route threadId
   useEffect(() => {
+    const nav = navigatorRef.current;
     if (threadId) {
-      navigator.navigateTo("detail", threadId);
-    } else if (isSinglePane) {
-      navigator.navigateBack();
+      if (nav.currentDestination?.contentKey !== threadId) {
+        nav.navigateTo("detail", threadId);
+      }
+    } else if (isSinglePane && nav.canNavigateBack()) {
+      nav.navigateBack();
     }
-  }, [isSinglePane, navigator, threadId]);
+  }, [isSinglePane, threadId]);
 
   const handleOpenThread = useCallback(
     (item: ThreadListItemData) => {
@@ -286,6 +292,7 @@ export function MailWorkspacePage({
 
   const openComposer = useCallback((init?: ComposerInitialState) => {
     setComposerInitial(init ?? null);
+    setComposerSessionId((id) => id + 1);
     setComposerOpen(true);
   }, []);
 
@@ -569,15 +576,18 @@ export function MailWorkspacePage({
         />
       </main>
 
-      <ComposerSheet
-        isOpen={composerOpen}
-        onClose={() => setComposerOpen(false)}
-        accounts={accounts}
-        mailboxesByAccount={mailboxesByAccount}
-        defaultAccountId={detailAccountId || accounts[0]?.id || ""}
-        initial={composerInitial}
-        onSent={handleRefresh}
-      />
+      {composerOpen && (
+        <ComposerSheet
+          key={composerSessionId}
+          isOpen={composerOpen}
+          onClose={() => setComposerOpen(false)}
+          accounts={accounts}
+          mailboxesByAccount={mailboxesByAccount}
+          defaultAccountId={detailAccountId || accounts[0]?.id || ""}
+          initial={composerInitial}
+          onSent={handleRefresh}
+        />
+      )}
 
       <KeyboardShortcutsDialog isOpen={shortcutsOpen} onOpenChange={setShortcutsOpen} />
     </MailAppShell>
