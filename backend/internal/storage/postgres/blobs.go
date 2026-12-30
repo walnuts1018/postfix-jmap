@@ -35,7 +35,7 @@ func (db *DB) WithBlobLock(ctx context.Context, digest string, fn func() error) 
 		return fmt.Errorf("acquire blob lock: %w", err)
 	}
 	defer func() {
-		unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		query := psql.Select(sm.Columns(psql.F("pg_advisory_unlock", psql.F("hashtextextended", psql.Arg(lockKey), psql.Arg(int64(0))))))
 		unlocked, err := bob.One(unlockCtx, executor, query, scan.SingleColumnMapper[bool])

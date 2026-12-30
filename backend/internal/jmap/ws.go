@@ -114,7 +114,7 @@ func (s *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 				if !enabled {
 					continue
 				}
-				if _, err := s.db.GetAccountForPrincipal(r.Context(), evt.AccountID, p.Sub); err != nil {
+				if _, err := s.db.GetAccountForPrincipal(ctx, evt.AccountID, p.Sub); err != nil {
 					continue
 				}
 				changedTypes := make(map[string]string, len(evt.Types))

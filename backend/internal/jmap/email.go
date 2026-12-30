@@ -344,177 +344,13 @@ func (s *Server) emailSet(ctx context.Context, p domain.Principal, args map[stri
 
 	if createMap := getMapArg(args, "create"); createMap != nil {
 		for clientID, raw := range createMap {
-			obj, ok := raw.(map[string]any)
-			if !ok {
-				notCreated[clientID] = SetError{Type: "invalidProperties"}
+			result, emailID, setErr := s.createEmail(ctx, tx, acct, validMailboxes, newModseq, createdIDs, raw)
+			if setErr != nil {
+				notCreated[clientID] = *setErr
 				continue
 			}
-
-			mbMap := getMapArg(obj, "mailboxIds")
-			var mailboxIDs []string
-			for id, enabled := range mbMap {
-				if b, ok := enabled.(bool); ok && b {
-					mailboxIDs = append(mailboxIDs, resolveCreationID(id, createdIDs))
-				}
-			}
-			valid := len(mailboxIDs) > 0
-			for _, id := range mailboxIDs {
-				if _, ok := validMailboxes[id]; !ok {
-					valid = false
-				}
-			}
-			if !valid {
-				notCreated[clientID] = SetError{Type: "invalidProperties", Description: "invalid mailboxIds"}
-				continue
-			}
-			kwMap := getMapArg(obj, "keywords")
-			var keywords []string
-			for kw, enabled := range kwMap {
-				if b, ok := enabled.(bool); ok && b {
-					keywords = append(keywords, kw)
-				}
-			}
-
-			from := decodeEmailAddresses(obj["from"])
-			if len(from) == 0 {
-				var namePtr *string
-				if acct.DisplayName != "" {
-					n := acct.DisplayName
-					namePtr = &n
-				}
-				from = []domain.EmailAddress{{Name: namePtr, Email: acct.Address}}
-			}
-			to := decodeEmailAddresses(obj["to"])
-			cc := decodeEmailAddresses(obj["cc"])
-			bcc := decodeEmailAddresses(obj["bcc"])
-			replyTo := decodeEmailAddresses(obj["replyTo"])
-			subject := getStringArg(obj, "subject")
-			inReplyTo := ""
-			if irt, ok := getStringSliceArg(obj, "inReplyTo"); ok && len(irt) > 0 {
-				inReplyTo = irt[0]
-			}
-			refs, _ := getStringSliceArg(obj, "references")
-
-			bodyValues := getMapArg(obj, "bodyValues")
-			textBody := extractBodyValue(obj["textBody"], bodyValues)
-			htmlBody := extractBodyValue(obj["htmlBody"], bodyValues)
-
-			var buildAtts []mailmime.BuildAttachment
-			if rawAtts, ok := obj["attachments"].([]any); ok {
-				for _, ra := range rawAtts {
-					am, ok := ra.(map[string]any)
-					if !ok {
-						continue
-					}
-					blobID := getStringArg(am, "blobId")
-					if blobID == "" {
-						continue
-					}
-					digest, ct, _, err := s.db.LookupAccountBlob(ctx, acct.ID, blobID)
-					if err != nil {
-						continue
-					}
-					data, _, err := s.s3Store.GetBytes(ctx, digest)
-					if err != nil {
-						continue
-					}
-					buildAtts = append(buildAtts, mailmime.BuildAttachment{
-						Filename:    getStringArg(am, "name"),
-						ContentType: firstNonEmpty(getStringArg(am, "type"), ct),
-						CID:         getStringArg(am, "cid"),
-						Data:        data,
-					})
-				}
-			}
-
-			rawBytes, msgID, err := mailmime.Build(mailmime.BuildInput{
-				InReplyTo:   inReplyTo,
-				References:  refs,
-				From:        from,
-				To:          to,
-				Cc:          cc,
-				Bcc:         bcc,
-				ReplyTo:     replyTo,
-				Subject:     subject,
-				TextBody:    textBody,
-				HTMLBody:    htmlBody,
-				Attachments: buildAtts,
-				Domain:      s.cfg.MailDomain,
-			})
-			if err != nil {
-				notCreated[clientID] = SetError{Type: "serverFail", Description: err.Error()}
-				continue
-			}
-
-			digest, size, err := s.s3Store.PutProtected(ctx, s.db, rawBytes, "message/rfc822")
-			if err != nil {
-				notCreated[clientID] = SetError{Type: "serverFail", Description: err.Error()}
-				continue
-			}
-			rawBlobID, err := postgres.RegisterBlobTx(ctx, tx, acct.ID, digest, "message/rfc822", size)
-			if err != nil {
-				notCreated[clientID] = SetError{Type: "serverFail", Description: err.Error()}
-				continue
-			}
-
-			parsed, _ := mailmime.Parse(rawBytes)
-			for i := range parsed.Attachments {
-				att := parsed.Attachments[i]
-				aDigest, aSize, err := s.s3Store.PutProtected(ctx, s.db, att.Data, att.ContentType)
-				if err != nil {
-					continue
-				}
-				aBlobID, err := postgres.RegisterBlobTx(ctx, tx, acct.ID, aDigest, att.ContentType, aSize)
-				if err != nil {
-					continue
-				}
-				assignBlobID(&parsed.BodyStructure, att.PartID, aBlobID)
-			}
-
-			candidates := mailmime.CandidateMessageIDs(parsed.InReplyTo, parsed.References)
-			threadID, err := postgres.ResolveOrCreateThreadTx(ctx, tx, acct.ID, newModseq, candidates)
-			if err != nil {
-				notCreated[clientID] = SetError{Type: "serverFail", Description: err.Error()}
-				continue
-			}
-
-			now := time.Now().UTC()
-			emailID, err := postgres.InsertEmailTx(ctx, tx, postgres.InsertEmailParams{
-				AccountID:     acct.ID,
-				ThreadID:      threadID,
-				RawBlobID:     rawBlobID,
-				MailboxIDs:    mailboxIDs,
-				Keywords:      keywords,
-				MessageID:     &msgID,
-				InReplyTo:     parsed.InReplyTo,
-				ReferencesIDs: parsed.References,
-				From:          from,
-				ReplyTo:       replyTo,
-				To:            to,
-				Cc:            cc,
-				Bcc:           bcc,
-				Subject:       subject,
-				Preview:       parsed.Preview,
-				TextBody:      parsed.TextBody,
-				BodyStructure: parsed.BodyStructure,
-				HasAttachment: len(buildAtts) > 0,
-				SizeBytes:     size,
-				SentAt:        &now,
-				ReceivedAt:    now,
-				Modseq:        newModseq,
-			})
-			if err != nil {
-				notCreated[clientID] = SetError{Type: "serverFail", Description: err.Error()}
-				continue
-			}
-
 			createdIDs[clientID] = emailID
-			created[clientID] = map[string]any{
-				"id":       emailID,
-				"blobId":   rawBlobID,
-				"threadId": threadID,
-				"size":     size,
-			}
+			created[clientID] = result
 			changed = true
 		}
 	}
@@ -548,7 +384,7 @@ func (s *Server) emailSet(ctx context.Context, p domain.Principal, args map[stri
 				notUpdated[id] = SetError{Type: "invalidProperties", Description: "invalid mailboxIds"}
 				continue
 			}
-			if err := applyEmailPatch(ctx, s.db, tx, acct.ID, id, newModseq, patch); err != nil {
+			if err := applyEmailPatch(ctx, tx, acct.ID, id, newModseq, patch); err != nil {
 				notUpdated[id] = SetError{Type: "notFound", Description: err.Error()}
 				continue
 			}
@@ -763,8 +599,189 @@ func firstNonEmpty(vals ...string) string {
 	return ""
 }
 
+func (s *Server) createEmail(
+	ctx context.Context,
+	tx bob.Executor,
+	acct domain.Account,
+	validMailboxes map[string]struct{},
+	newModseq int64,
+	createdIDs map[string]string,
+	raw any,
+) (map[string]any, string, *SetError) {
+	obj, ok := raw.(map[string]any)
+	if !ok {
+		return nil, "", &SetError{Type: "invalidProperties"}
+	}
+
+	mbMap := getMapArg(obj, "mailboxIds")
+	var mailboxIDs []string
+	for id, enabled := range mbMap {
+		if b, ok := enabled.(bool); ok && b {
+			mailboxIDs = append(mailboxIDs, resolveCreationID(id, createdIDs))
+		}
+	}
+	valid := len(mailboxIDs) > 0
+	for _, id := range mailboxIDs {
+		if _, ok := validMailboxes[id]; !ok {
+			valid = false
+		}
+	}
+	if !valid {
+		return nil, "", &SetError{Type: "invalidProperties", Description: "invalid mailboxIds"}
+	}
+	kwMap := getMapArg(obj, "keywords")
+	var keywords []string
+	for kw, enabled := range kwMap {
+		if b, ok := enabled.(bool); ok && b {
+			keywords = append(keywords, kw)
+		}
+	}
+
+	from := decodeEmailAddresses(obj["from"])
+	if len(from) == 0 {
+		var namePtr *string
+		if acct.DisplayName != "" {
+			n := acct.DisplayName
+			namePtr = &n
+		}
+		from = []domain.EmailAddress{{Name: namePtr, Email: acct.Address}}
+	}
+	to := decodeEmailAddresses(obj["to"])
+	cc := decodeEmailAddresses(obj["cc"])
+	bcc := decodeEmailAddresses(obj["bcc"])
+	replyTo := decodeEmailAddresses(obj["replyTo"])
+	subject := getStringArg(obj, "subject")
+	inReplyTo := ""
+	if irt, ok := getStringSliceArg(obj, "inReplyTo"); ok && len(irt) > 0 {
+		inReplyTo = irt[0]
+	}
+	refs, _ := getStringSliceArg(obj, "references")
+
+	bodyValues := getMapArg(obj, "bodyValues")
+	textBody := extractBodyValue(obj["textBody"], bodyValues)
+	htmlBody := extractBodyValue(obj["htmlBody"], bodyValues)
+
+	buildAtts := s.loadBuildAttachments(ctx, acct.ID, obj["attachments"])
+
+	rawBytes, msgID, err := mailmime.Build(mailmime.BuildInput{
+		InReplyTo:   inReplyTo,
+		References:  refs,
+		From:        from,
+		To:          to,
+		Cc:          cc,
+		Bcc:         bcc,
+		ReplyTo:     replyTo,
+		Subject:     subject,
+		TextBody:    textBody,
+		HTMLBody:    htmlBody,
+		Attachments: buildAtts,
+		Domain:      s.cfg.MailDomain,
+	})
+	if err != nil {
+		return nil, "", &SetError{Type: "serverFail", Description: err.Error()}
+	}
+
+	digest, size, err := s.s3Store.PutProtected(ctx, s.db, rawBytes, "message/rfc822")
+	if err != nil {
+		return nil, "", &SetError{Type: "serverFail", Description: err.Error()}
+	}
+	rawBlobID, err := postgres.RegisterBlobTx(ctx, tx, acct.ID, digest, "message/rfc822", size)
+	if err != nil {
+		return nil, "", &SetError{Type: "serverFail", Description: err.Error()}
+	}
+
+	parsed, _ := mailmime.Parse(rawBytes)
+	for i := range parsed.Attachments {
+		att := parsed.Attachments[i]
+		aDigest, aSize, err := s.s3Store.PutProtected(ctx, s.db, att.Data, att.ContentType)
+		if err != nil {
+			continue
+		}
+		aBlobID, err := postgres.RegisterBlobTx(ctx, tx, acct.ID, aDigest, att.ContentType, aSize)
+		if err != nil {
+			continue
+		}
+		assignBlobID(&parsed.BodyStructure, att.PartID, aBlobID)
+	}
+
+	candidates := mailmime.CandidateMessageIDs(parsed.InReplyTo, parsed.References)
+	threadID, err := postgres.ResolveOrCreateThreadTx(ctx, tx, acct.ID, newModseq, candidates)
+	if err != nil {
+		return nil, "", &SetError{Type: "serverFail", Description: err.Error()}
+	}
+
+	now := time.Now().UTC()
+	emailID, err := postgres.InsertEmailTx(ctx, tx, postgres.InsertEmailParams{
+		AccountID:     acct.ID,
+		ThreadID:      threadID,
+		RawBlobID:     rawBlobID,
+		MailboxIDs:    mailboxIDs,
+		Keywords:      keywords,
+		MessageID:     &msgID,
+		InReplyTo:     parsed.InReplyTo,
+		ReferencesIDs: parsed.References,
+		From:          from,
+		ReplyTo:       replyTo,
+		To:            to,
+		Cc:            cc,
+		Bcc:           bcc,
+		Subject:       subject,
+		Preview:       parsed.Preview,
+		TextBody:      parsed.TextBody,
+		BodyStructure: parsed.BodyStructure,
+		HasAttachment: len(buildAtts) > 0,
+		SizeBytes:     size,
+		SentAt:        &now,
+		ReceivedAt:    now,
+		Modseq:        newModseq,
+	})
+	if err != nil {
+		return nil, "", &SetError{Type: "serverFail", Description: err.Error()}
+	}
+
+	return map[string]any{
+		"id":       emailID,
+		"blobId":   rawBlobID,
+		"threadId": threadID,
+		"size":     size,
+	}, emailID, nil
+}
+
+func (s *Server) loadBuildAttachments(ctx context.Context, accountID string, raw any) []mailmime.BuildAttachment {
+	rawAtts, ok := raw.([]any)
+	if !ok {
+		return nil
+	}
+	var buildAtts []mailmime.BuildAttachment
+	for _, ra := range rawAtts {
+		am, ok := ra.(map[string]any)
+		if !ok {
+			continue
+		}
+		blobID := getStringArg(am, "blobId")
+		if blobID == "" {
+			continue
+		}
+		digest, ct, _, err := s.db.LookupAccountBlob(ctx, accountID, blobID)
+		if err != nil {
+			continue
+		}
+		data, _, err := s.s3Store.GetBytes(ctx, digest)
+		if err != nil {
+			continue
+		}
+		buildAtts = append(buildAtts, mailmime.BuildAttachment{
+			Filename:    getStringArg(am, "name"),
+			ContentType: firstNonEmpty(getStringArg(am, "type"), ct),
+			CID:         getStringArg(am, "cid"),
+			Data:        data,
+		})
+	}
+	return buildAtts
+}
+
 // applyEmailPatch updates mailboxIds and keywords on an email inside tx using JMAP JSON patch semantics.
-func applyEmailPatch(ctx context.Context, db *postgres.DB, tx bob.Executor, accountID, emailID string, modseq int64, patch map[string]any) error {
+func applyEmailPatch(ctx context.Context, tx bob.Executor, accountID, emailID string, modseq int64, patch map[string]any) error {
 	emails, _, err := postgres.GetEmailsTx(ctx, tx, accountID, []string{emailID})
 	if err != nil || len(emails) == 0 {
 		return postgres.ErrNotFound

@@ -113,7 +113,7 @@ func (w *DeliveryWorker) handleMessage(ctx context.Context, msg amqp.Delivery) {
 		return
 	}
 
-	if err := sendPlainRelay(w.relayAddr, sub.EnvelopeFrom, sub.EnvelopeTo, raw); err != nil {
+	if err := sendPlainRelay(ctx, w.relayAddr, sub.EnvelopeFrom, sub.EnvelopeTo, raw); err != nil {
 		w.handleFailure(ctx, msg, sub, attempt, fmt.Errorf("smtp relay to %s: %w", w.relayAddr, err))
 		return
 	}
@@ -160,8 +160,9 @@ func (w *DeliveryWorker) handleFailure(ctx context.Context, msg amqp.Delivery, s
 	_ = msg.Ack(false)
 }
 
-func sendPlainRelay(addr, from string, to []string, msg []byte) error {
-	conn, err := net.DialTimeout("tcp", addr, 10*time.Second)
+func sendPlainRelay(ctx context.Context, addr, from string, to []string, msg []byte) error {
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return err
 	}

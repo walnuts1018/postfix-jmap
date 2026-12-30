@@ -381,7 +381,7 @@ func runMigrate(ctx context.Context, cfg config.Config, args []string) error {
 		return fmt.Errorf("acquire migration lock: %w", err)
 	}
 	defer func() {
-		unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		unlockQuery := psql.Select(sm.Columns(psql.F("pg_advisory_unlock", psql.Arg(int64(0x57414c4e555453)))))
 		unlocked, err := bob.One(unlockCtx, lockExecutor, unlockQuery, scan.SingleColumnMapper[bool])

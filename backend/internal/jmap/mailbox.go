@@ -2,8 +2,9 @@ package jmap
 
 import (
 	"context"
-	"github.com/stephenafamo/bob"
 	"strconv"
+
+	"github.com/stephenafamo/bob"
 
 	"github.com/walnuts1018/postfix-jmap/internal/domain"
 	"github.com/walnuts1018/postfix-jmap/internal/storage/postgres"
