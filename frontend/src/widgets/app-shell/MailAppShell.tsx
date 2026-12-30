@@ -187,7 +187,7 @@ export function MailAppShell({
         expandedFrom="large"
         expandedType="navigation-drawer"
         primaryAction={primaryAction}
-        primaryActionAlignment="start"
+        primaryActionAlignment={isLarge ? "start" : "end"}
       >
         <div className={styles.content}>{children}</div>
       </NavigationSuiteScaffold>

@@ -192,7 +192,7 @@ export function ThreadListPane({
         indicatorLabel={t("mail.refreshMessages")}
         className={styles.scrollArea}
       >
-        <div ref={scrollRef}>
+        <div ref={scrollRef} className={styles.scrollInner}>
           {isLoading ? (
             <div className={styles.centerState}>
               <LoadingIndicator aria-label={t("mail.loadingMessage")} />
