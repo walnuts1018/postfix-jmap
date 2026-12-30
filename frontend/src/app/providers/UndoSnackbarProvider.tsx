@@ -7,6 +7,7 @@ import {
   useEffect,
   useMemo,
   useRef,
+  useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -34,9 +35,12 @@ interface UndoSnackbarContextValue {
 
 const UndoSnackbarContext = createContext<UndoSnackbarContextValue | null>(null);
 
+const emptySubscribe = () => () => {};
+
 export function UndoSnackbarProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const hostState = useSnackbarHostState();
+  const isClient = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const pendingRef = useRef<Map<number, PendingCommit>>(new Map());
   const nextIdRef = useRef(1);
 
@@ -130,7 +134,7 @@ export function UndoSnackbarProvider({ children }: { children: ReactNode }) {
   return (
     <UndoSnackbarContext.Provider value={value}>
       {children}
-      <SnackbarHost hostState={hostState} dismissLabel={t("common.dismiss")} />
+      {isClient ? <SnackbarHost hostState={hostState} dismissLabel={t("common.dismiss")} /> : null}
     </UndoSnackbarContext.Provider>
   );
 }
