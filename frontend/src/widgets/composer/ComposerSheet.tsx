@@ -260,21 +260,27 @@ export function ComposerSheet({
   const composerContent = (
     <>
       <div className={styles.fields}>
-        <TextField
-          variant="outlined"
-          label={t("composer.to")}
-          placeholder={t("composer.toPlaceholder")}
-          value={to}
-          onChange={setTo}
-          type="email"
-          trailingIcon={
-            !showCcBcc ? (
-              <Button variant="text" size="xs" onPress={() => setShowCcBcc(true)}>
-                Cc/Bcc
-              </Button>
-            ) : undefined
-          }
-        />
+        <div className={styles.toRow}>
+          <TextField
+            className={styles.toField}
+            variant="outlined"
+            label={t("composer.to")}
+            placeholder={t("composer.toPlaceholder")}
+            value={to}
+            onChange={setTo}
+            type="email"
+          />
+          <Button
+            className={styles.ccToggle}
+            variant="text"
+            size="s"
+            icon={<Icon name={showCcBcc ? "expand_less" : "expand_more"} />}
+            onPress={() => setShowCcBcc((prev) => !prev)}
+            aria-expanded={showCcBcc}
+          >
+            Cc/Bcc
+          </Button>
+        </div>
         {showCcBcc ? (
           <>
             <TextField

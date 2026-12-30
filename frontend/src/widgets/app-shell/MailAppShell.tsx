@@ -76,11 +76,6 @@ export function MailAppShell({
           badge: totalUnread > 0 ? totalUnread : false,
         },
         {
-          key: "search",
-          icon: "search",
-          label: t("nav.search"),
-        },
-        {
           key: "settings",
           icon: "settings",
           label: t("nav.settings"),
@@ -114,10 +109,7 @@ export function MailAppShell({
       }
     }
 
-    base.push(
-      { key: "search", icon: "search", label: t("nav.search") },
-      { key: "settings", icon: "settings", label: t("nav.settings") },
-    );
+    base.push({ key: "settings", icon: "settings", label: t("nav.settings") });
     return base;
   }, [activeAccount, isCompact, mailboxesByAccount, t, totalUnread]);
 
@@ -133,7 +125,6 @@ export function MailAppShell({
         icon: "all_inbox",
         badge: totalUnread > 0 ? String(totalUnread) : undefined,
       },
-      { key: "search", label: t("nav.search"), icon: "search" },
       { key: "div-1", type: "divider" },
     ];
 

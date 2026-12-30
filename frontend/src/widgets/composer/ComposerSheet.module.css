@@ -68,6 +68,22 @@
   gap: 8px;
 }
 
+.toRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toField {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ccToggle {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .attachments {
   display: flex;
   flex-wrap: wrap;

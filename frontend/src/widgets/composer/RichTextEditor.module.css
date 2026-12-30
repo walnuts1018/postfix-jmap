@@ -5,7 +5,7 @@
   min-height: 0;
   border-radius: var(--m3e-sys-shape-corner-medium);
   border: 1px solid var(--m3e-sys-color-outline-variant);
-  background: var(--m3e-sys-color-surface-container-lowest);
+  background: var(--m3e-sys-color-surface);
   overflow: hidden;
 }
 
@@ -58,7 +58,7 @@
   font-family: var(--walnuts-font-sans);
   font-size: 14px;
   line-height: 1.6;
-  background: var(--m3e-sys-color-surface-container-lowest);
+  background: var(--m3e-sys-color-surface);
   color: var(--m3e-sys-color-on-surface);
 }
 
