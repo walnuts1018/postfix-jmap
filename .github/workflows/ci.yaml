@@ -28,22 +28,48 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+      - name: Detect changed areas
         id: filter
-        with:
-          filters: |
-            backend:
-              - 'backend/**'
-              - 'Dockerfile.backend'
-              - 'docker-bake.hcl'
-              - 'mise.toml'
-              - '.github/workflows/ci.yaml'
-            frontend:
-              - 'frontend/**'
-              - 'Dockerfile.frontend'
-              - 'docker-bake.hcl'
-              - 'mise.toml'
-              - '.github/workflows/ci.yaml'
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          ZERO_SHA="0000000000000000000000000000000000000000"
+          base_sha=""
+          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            base_sha="${PR_BASE_SHA}"
+          elif [[ "${EVENT_NAME}" == "push" && "${PUSH_BEFORE_SHA}" != "${ZERO_SHA}" ]]; then
+            base_sha="${PUSH_BEFORE_SHA}"
+          fi
+
+          if [[ -z "${base_sha}" ]]; then
+            echo "backend=true" >> "${GITHUB_OUTPUT}"
+            echo "frontend=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+
+          changed_files="$(git diff --name-only "${base_sha}" "${HEAD_SHA}")"
+          backend="false"
+          frontend="false"
+          while IFS= read -r file; do
+            case "${file}" in
+              backend/*|Dockerfile.backend|docker-bake.hcl|mise.toml|.github/workflows/ci.yaml)
+                backend="true"
+                ;;
+            esac
+            case "${file}" in
+              frontend/*|Dockerfile.frontend|docker-bake.hcl|mise.toml|.github/workflows/ci.yaml)
+                frontend="true"
+                ;;
+            esac
+          done <<< "${changed_files}"
+
+          echo "backend=${backend}" >> "${GITHUB_OUTPUT}"
+          echo "frontend=${frontend}" >> "${GITHUB_OUTPUT}"
 
   tooling:
     name: Build tooling
@@ -100,7 +126,7 @@ jobs:
           key: ${{ runner.os }}-pnpm-store-${{ hashFiles('frontend/pnpm-lock.yaml') }}
           restore-keys: ${{ runner.os }}-pnpm-store-
       - run: mise run frontend:install
+      - run: mise run frontend:build
       - run: mise run frontend:typecheck
       - run: mise run frontend:lint
       - run: mise run frontend:format:check
-      - run: mise run frontend:build

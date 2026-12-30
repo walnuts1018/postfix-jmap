@@ -40,7 +40,11 @@ const emptySubscribe = () => () => {};
 export function UndoSnackbarProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const hostState = useSnackbarHostState();
-  const isClient = useSyncExternalStore(emptySubscribe, () => true, () => false);
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
   const pendingRef = useRef<Map<number, PendingCommit>>(new Map());
   const nextIdRef = useRef(1);
 

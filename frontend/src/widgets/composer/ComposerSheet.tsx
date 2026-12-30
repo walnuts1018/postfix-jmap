@@ -73,7 +73,7 @@ export function ComposerSheet({
   const sizeClass = useWindowSizeClass();
   const isCompact = sizeClass.widthClass === "compact" || sizeClass.widthClass === "medium";
 
-  const [accountId, setAccountId] = useState(initial?.accountId || defaultAccountId);
+  const [accountId] = useState(initial?.accountId || defaultAccountId);
   const [to, setTo] = useState(initial?.to ?? "");
   const [cc, setCc] = useState(initial?.cc ?? "");
   const [showCcBcc, setShowCcBcc] = useState(Boolean(initial?.cc));

@@ -18,6 +18,6 @@ FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c86
 WORKDIR /
 COPY --link --from=build --chmod=0555 /out/walnuts-mail /walnuts-mail
 COPY --link --chmod=u=rwX,go=rX backend/migrations/ /migrations/
-USER nonroot:nonroot
+USER 65532:65532
 ENTRYPOINT ["/walnuts-mail"]
 CMD ["api"]

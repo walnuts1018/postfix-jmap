@@ -71,7 +71,9 @@ export function MailWorkspacePage({
   const isSinglePane = sizeClass.widthClass === "compact" || sizeClass.widthClass === "medium";
   const navigator = useListDetailPaneScaffoldNavigator<string>();
   const navigatorRef = useRef(navigator);
-  navigatorRef.current = navigator;
+  useEffect(() => {
+    navigatorRef.current = navigator;
+  }, [navigator]);
 
   const { isDark } = useThemeMode();
   const { density, swipeRight, swipeLeft, shortcutsEnabled } = useAppearancePrefs();
