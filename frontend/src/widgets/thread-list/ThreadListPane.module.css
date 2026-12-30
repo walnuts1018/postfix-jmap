@@ -62,10 +62,14 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 8px 0 88px;
+  padding: 8px 0 calc(88px + env(safe-area-inset-bottom, 0px));
+  scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
 }
 
 .listStack {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -86,7 +90,7 @@
 
 .floatingWrap {
   position: fixed;
-  bottom: 20px;
+  bottom: max(20px, env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 50;
@@ -95,6 +99,7 @@
 .selectedCount {
   font-size: 13px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   padding: 0 8px;
   white-space: nowrap;
 }

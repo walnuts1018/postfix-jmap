@@ -31,10 +31,7 @@ export function ShortcutsSettingsPage() {
     <>
       <Card variant="outlined" className={styles.card}>
         <div className={styles.rowBetween}>
-          <div>
-            <h3 className={styles.sectionTitle}>{t("mail.shortcuts.enableLabel")}</h3>
-            <p className={styles.sectionDesc}>{t("mail.shortcuts.enableDescription")}</p>
-          </div>
+          <h3 className={styles.sectionTitle}>{t("mail.shortcuts.enableLabel")}</h3>
           <Switch
             isSelected={shortcutsEnabled}
             onChange={setShortcutsEnabled}

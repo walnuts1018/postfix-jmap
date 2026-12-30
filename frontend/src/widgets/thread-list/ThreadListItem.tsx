@@ -206,7 +206,7 @@ export function ThreadListItem({
             {formatRelativeDate(email.receivedAt, i18n.language)}
           </span>
           <IconButton
-            size="xs"
+            size="s"
             variant="standard"
             className={isStarred ? styles.starActive : undefined}
             aria-label={isStarred ? t("mail.actions.unstar") : t("mail.actions.star")}

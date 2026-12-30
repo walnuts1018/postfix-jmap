@@ -20,10 +20,7 @@ export function NotificationsSettingsPage() {
   return (
     <Card variant="outlined" className={styles.card}>
       <div className={styles.rowBetween}>
-        <div>
-          <h3 className={styles.sectionTitle}>{t("settings.notifications.webPushTitle")}</h3>
-          <p className={styles.sectionDesc}>{t("settings.notifications.webPushDescription")}</p>
-        </div>
+        <h3 className={styles.sectionTitle}>{t("settings.notifications.webPushTitle")}</h3>
         {push.pushSupported && push.permission !== "denied" ? (
           push.pushSubscribed ? (
             <Button
@@ -48,7 +45,11 @@ export function NotificationsSettingsPage() {
       </div>
 
       <p className={styles.sectionDesc}>{statusText}</p>
-      {push.error ? <p className={styles.errorText}>{push.error}</p> : null}
+      {push.error ? (
+        <p className={styles.errorText} role="alert">
+          {push.error}
+        </p>
+      ) : null}
     </Card>
   );
 }

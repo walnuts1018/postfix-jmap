@@ -325,7 +325,7 @@ export function ComposerSheet({
       {attachments.length > 0 ? (
         <div className={styles.attachments}>
           {attachments.map((att) => (
-            <span key={att.blobId} style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
+            <span key={att.blobId} className={styles.attachmentChipWrap}>
               <InputChip leadingIcon={<Icon name="attach_file" />}>
                 {`${att.name} (${formatBytes(att.size)})`}
               </InputChip>
@@ -344,7 +344,11 @@ export function ComposerSheet({
         </div>
       ) : null}
 
-      {error ? <p className={styles.error}>{error}</p> : null}
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      ) : null}
 
       <input
         ref={fileInputRef}
@@ -462,7 +466,7 @@ export function ComposerSheet({
                 <Icon name="attach_file" />
               </IconButton>
             </div>
-            <span className={styles.draftStatus}>
+            <output className={styles.draftStatus}>
               {draftState === "saving"
                 ? t("composer.draftSaving")
                 : draftState === "saved"
@@ -470,7 +474,7 @@ export function ComposerSheet({
                   : draftState === "error"
                     ? t("composer.draftSaveFailed")
                     : (activeAccount?.address ?? "")}
-            </span>
+            </output>
           </div>
         </>
       ) : null}

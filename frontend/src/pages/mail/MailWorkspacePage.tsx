@@ -414,6 +414,16 @@ export function MailWorkspacePage({
     onOpenHelp: () => setShortcutsOpen(true),
   });
 
+  const detailSubject = detailMessages[detailMessages.length - 1]?.subject;
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (threadId && detailSubject) {
+      document.title = `${detailSubject} | walnuts-mail`;
+    } else {
+      document.title = `${pageTitle} | walnuts-mail`;
+    }
+  }, [detailSubject, pageTitle, threadId]);
+
   if (accountsQuery.isLoading) {
     return (
       <div className={styles.emptyPane}>
@@ -450,112 +460,114 @@ export function MailWorkspacePage({
       accountSheetOpen={accountSheetOpen}
       onAccountSheetOpenChange={setAccountSheetOpen}
     >
-      <ListDetailPaneScaffold
-        className={styles.scaffold}
-        navigator={navigator}
-        hasDragHandle
-        listPane={
-          <ThreadListPane
-            title={pageTitle}
-            items={items}
-            allAccounts={accounts}
-            showAccountBadge={mode === "all-inbox" || mode === "all-search"}
-            isLoading={listQuery.isLoading || mailboxesQuery.isLoading}
-            isRefreshing={listQuery.isFetching && !listQuery.isLoading}
-            isError={listQuery.isError}
-            hasMore={hasMore}
-            isLoadingMore={listQuery.isFetching && items.length > 0}
-            activeThreadKey={activeThreadKey}
-            focusedIndex={focusedIndex}
-            selectedCount={selection.selectedCount}
-            isItemSelected={selection.isSelected}
-            searchQuery={searchInput}
-            activeFilters={activeFilters}
-            density={density}
-            swipeRightAction={swipeRight}
-            swipeLeftAction={swipeLeft}
-            showMenuButton={isSinglePane}
-            onOpenMenu={() => setMobileDrawerOpen(true)}
-            onSearchChange={setSearchInput}
-            onSearchSubmit={(q) => {
-              void navigate({
-                to: "/mail/all/search",
-                search: { q },
-              });
-            }}
-            onToggleFilter={handleToggleFilter}
-            onRefresh={handleRefresh}
-            onLoadMore={() => setLimit((prev) => prev + 50)}
-            onOpenThread={handleOpenThread}
-            onToggleSelect={(item) => selection.toggle(item.accountId, item.email.id)}
-            onSelectAll={() =>
-              selection.selectAll(
-                items.map((i) => ({ accountId: i.accountId, emailId: i.email.id })),
-              )
-            }
-            onClearSelection={selection.clear}
-            onToggleStar={(item) => {
-              void actions.setKeywords(item.accountId, [item.email.id], {
-                $flagged: !item.email.keywords["$flagged"],
-              });
-            }}
-            onSwipeAction={handleSwipeAction}
-            onBulkMarkRead={() => {
-              for (const [accId, ids] of selection.groupedByAccount.entries()) {
-                void actions.setKeywords(accId, ids, { $seen: true });
+      <main className={styles.scaffold}>
+        <ListDetailPaneScaffold
+          className={styles.scaffold}
+          navigator={navigator}
+          hasDragHandle
+          listPane={
+            <ThreadListPane
+              title={pageTitle}
+              items={items}
+              allAccounts={accounts}
+              showAccountBadge={mode === "all-inbox" || mode === "all-search"}
+              isLoading={listQuery.isLoading || mailboxesQuery.isLoading}
+              isRefreshing={listQuery.isFetching && !listQuery.isLoading}
+              isError={listQuery.isError}
+              hasMore={hasMore}
+              isLoadingMore={listQuery.isFetching && items.length > 0}
+              activeThreadKey={activeThreadKey}
+              focusedIndex={focusedIndex}
+              selectedCount={selection.selectedCount}
+              isItemSelected={selection.isSelected}
+              searchQuery={searchInput}
+              activeFilters={activeFilters}
+              density={density}
+              swipeRightAction={swipeRight}
+              swipeLeftAction={swipeLeft}
+              showMenuButton={isSinglePane}
+              onOpenMenu={() => setMobileDrawerOpen(true)}
+              onSearchChange={setSearchInput}
+              onSearchSubmit={(q) => {
+                void navigate({
+                  to: "/mail/all/search",
+                  search: { q },
+                });
+              }}
+              onToggleFilter={handleToggleFilter}
+              onRefresh={handleRefresh}
+              onLoadMore={() => setLimit((prev) => prev + 50)}
+              onOpenThread={handleOpenThread}
+              onToggleSelect={(item) => selection.toggle(item.accountId, item.email.id)}
+              onSelectAll={() =>
+                selection.selectAll(
+                  items.map((i) => ({ accountId: i.accountId, emailId: i.email.id })),
+                )
               }
-              selection.clear();
-            }}
-            onBulkMarkUnread={() => {
-              for (const [accId, ids] of selection.groupedByAccount.entries()) {
-                void actions.setKeywords(accId, ids, { $seen: false });
+              onClearSelection={selection.clear}
+              onToggleStar={(item) => {
+                void actions.setKeywords(item.accountId, [item.email.id], {
+                  $flagged: !item.email.keywords["$flagged"],
+                });
+              }}
+              onSwipeAction={handleSwipeAction}
+              onBulkMarkRead={() => {
+                for (const [accId, ids] of selection.groupedByAccount.entries()) {
+                  void actions.setKeywords(accId, ids, { $seen: true });
+                }
+                selection.clear();
+              }}
+              onBulkMarkUnread={() => {
+                for (const [accId, ids] of selection.groupedByAccount.entries()) {
+                  void actions.setKeywords(accId, ids, { $seen: false });
+                }
+                selection.clear();
+              }}
+              onBulkArchive={() => {
+                actions.archiveEmails(selection.groupedByAccount, () => selection.clear());
+              }}
+              onBulkTrash={() => {
+                actions.trashEmails(selection.groupedByAccount, () => selection.clear());
+              }}
+              moveTargets={moveTargets}
+              onBulkMoveToMailbox={(targetMbId) => {
+                if (!activeAccount) return;
+                const ids = selection.groupedByAccount.get(activeAccount.id) ?? [];
+                actions.moveToMailbox(activeAccount.id, ids, targetMbId, () => selection.clear());
+              }}
+            />
+          }
+          detailPane={
+            <ThreadConversationPane
+              account={detailAccount}
+              mailboxes={detailMailboxes}
+              messages={detailMessages}
+              isLoading={Boolean(threadId) && detailQuery.isLoading}
+              isError={Boolean(threadId) && detailQuery.isError}
+              isDarkTheme={isDark}
+              showBackButton={isSinglePane}
+              onBack={handleBackToList}
+              onArchive={(ids) =>
+                actions.archiveEmails(new Map([[detailAccountId, ids]]), handleBackToList)
               }
-              selection.clear();
-            }}
-            onBulkArchive={() => {
-              actions.archiveEmails(selection.groupedByAccount, () => selection.clear());
-            }}
-            onBulkTrash={() => {
-              actions.trashEmails(selection.groupedByAccount, () => selection.clear());
-            }}
-            moveTargets={moveTargets}
-            onBulkMoveToMailbox={(targetMbId) => {
-              if (!activeAccount) return;
-              const ids = selection.groupedByAccount.get(activeAccount.id) ?? [];
-              actions.moveToMailbox(activeAccount.id, ids, targetMbId, () => selection.clear());
-            }}
-          />
-        }
-        detailPane={
-          <ThreadConversationPane
-            account={detailAccount}
-            mailboxes={detailMailboxes}
-            messages={detailMessages}
-            isLoading={Boolean(threadId) && detailQuery.isLoading}
-            isError={Boolean(threadId) && detailQuery.isError}
-            isDarkTheme={isDark}
-            showBackButton={isSinglePane}
-            onBack={handleBackToList}
-            onArchive={(ids) =>
-              actions.archiveEmails(new Map([[detailAccountId, ids]]), handleBackToList)
-            }
-            onTrash={(ids) =>
-              actions.trashEmails(new Map([[detailAccountId, ids]]), handleBackToList)
-            }
-            onToggleUnread={(ids, markUnread) => {
-              void actions.setKeywords(detailAccountId, ids, { $seen: !markUnread });
-            }}
-            onToggleStar={(emailId, starred) => {
-              void actions.setKeywords(detailAccountId, [emailId], { $flagged: starred });
-            }}
-            onMoveToMailbox={(ids, mbId) =>
-              actions.moveToMailbox(detailAccountId, ids, mbId, handleBackToList)
-            }
-            onReplyPopout={handleReplyPopout}
-            onSent={handleRefresh}
-          />
-        }
-      />
+              onTrash={(ids) =>
+                actions.trashEmails(new Map([[detailAccountId, ids]]), handleBackToList)
+              }
+              onToggleUnread={(ids, markUnread) => {
+                void actions.setKeywords(detailAccountId, ids, { $seen: !markUnread });
+              }}
+              onToggleStar={(emailId, starred) => {
+                void actions.setKeywords(detailAccountId, [emailId], { $flagged: starred });
+              }}
+              onMoveToMailbox={(ids, mbId) =>
+                actions.moveToMailbox(detailAccountId, ids, mbId, handleBackToList)
+              }
+              onReplyPopout={handleReplyPopout}
+              onSent={handleRefresh}
+            />
+          }
+        />
+      </main>
 
       <ComposerSheet
         isOpen={composerOpen}

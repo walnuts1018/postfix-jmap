@@ -8,6 +8,7 @@
       {
         "allow": {
           "features": [
+            "properties.accent-color",
             "properties.cursor.pointer",
             "properties.overscroll-behavior",
             "properties.resize",
@@ -15,6 +16,8 @@
             "properties.resize.vertical",
             "properties.scrollbar-color",
             "properties.scrollbar-width",
+            "properties.text-wrap.pretty",
+            "selectors.selection",
             "selectors.-moz-range-progress",
             "selectors.-moz-range-thumb",
             "selectors.-moz-range-track",

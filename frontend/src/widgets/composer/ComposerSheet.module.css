@@ -1,7 +1,7 @@
 .docked {
   position: fixed;
-  right: 24px;
-  bottom: 0;
+  right: max(24px, env(safe-area-inset-right, 0px));
+  bottom: env(safe-area-inset-bottom, 0);
   width: min(560px, calc(100vw - 48px));
   height: min(600px, calc(100vh - 80px));
   display: flex;
@@ -12,8 +12,6 @@
   box-shadow: var(--m3e-sys-elevation-level3, 0 8px 24px rgb(0 0 0 / 0.18));
   z-index: 60;
   overflow: hidden;
-  border: 1px solid var(--m3e-sys-color-outline-variant);
-  border-bottom: none;
 }
 
 .dockedMinimized {
@@ -27,7 +25,6 @@
   width: min(820px, calc(100vw - 48px));
   height: min(740px, calc(100vh - 64px));
   border-radius: var(--m3e-sys-shape-corner-extra-large);
-  border-bottom: 1px solid var(--m3e-sys-color-outline-variant);
 }
 
 .header {
@@ -75,6 +72,12 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.attachmentChipWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .footer {

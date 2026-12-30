@@ -207,39 +207,53 @@ export function ThreadListPane({
                   ? t("mail.noMatchingMessages")
                   : t("mail.noMessages")
               }
+              action={
+                activeFilters.size > 0 || searchQuery.trim() ? (
+                  <Button
+                    variant="tonal"
+                    onPress={() => {
+                      onSearchChange("");
+                      for (const f of activeFilters) onToggleFilter(f);
+                    }}
+                  >
+                    {t("mail.clearFilters")}
+                  </Button>
+                ) : undefined
+              }
             />
           ) : (
-            <div className={styles.listStack}>
+            <ul className={styles.listStack} aria-label={title}>
               {items.map((item, idx) => {
                 const key = `${item.accountId}::${item.email.threadId}`;
                 return (
-                  <ThreadListItem
-                    key={`${item.accountId}::${item.email.id}`}
-                    item={item}
-                    allAccounts={allAccounts}
-                    showAccountBadge={showAccountBadge}
-                    isActive={activeThreadKey === key}
-                    isSelected={isItemSelected(item.accountId, item.email.id)}
-                    isFocused={idx === focusedIndex}
-                    density={density}
-                    swipeRightAction={swipeRightAction}
-                    swipeLeftAction={swipeLeftAction}
-                    onOpen={onOpenThread}
-                    onToggleSelect={onToggleSelect}
-                    onToggleStar={onToggleStar}
-                    onSwipeAction={onSwipeAction}
-                  />
+                  <li key={`${item.accountId}::${item.email.id}`}>
+                    <ThreadListItem
+                      item={item}
+                      allAccounts={allAccounts}
+                      showAccountBadge={showAccountBadge}
+                      isActive={activeThreadKey === key}
+                      isSelected={isItemSelected(item.accountId, item.email.id)}
+                      isFocused={idx === focusedIndex}
+                      density={density}
+                      swipeRightAction={swipeRightAction}
+                      swipeLeftAction={swipeLeftAction}
+                      onOpen={onOpenThread}
+                      onToggleSelect={onToggleSelect}
+                      onToggleStar={onToggleStar}
+                      onSwipeAction={onSwipeAction}
+                    />
+                  </li>
                 );
               })}
 
               {hasMore && onLoadMore ? (
-                <div className={styles.loadMore}>
+                <li className={styles.loadMore}>
                   <Button variant="outlined" isDisabled={isLoadingMore} onPress={onLoadMore}>
                     {isLoadingMore ? t("mail.loadingOlderMessages") : t("mail.loadOlderMessages")}
                   </Button>
-                </div>
+                </li>
               ) : null}
-            </div>
+            </ul>
           )}
         </div>
       </PullToRefresh>

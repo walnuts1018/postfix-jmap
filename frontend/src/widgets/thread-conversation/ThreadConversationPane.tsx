@@ -90,13 +90,7 @@ export function ThreadConversationPane({
   }
 
   if (messages.length === 0) {
-    return (
-      <EmptyState
-        icon="mail"
-        title={t("mail.selectMessagePrompt")}
-        description={t("mail.selectMessageHint")}
-      />
-    );
+    return <EmptyState icon="mail" title={t("mail.selectMessagePrompt")} />;
   }
 
   const latest = messages[messages.length - 1]!;
@@ -359,7 +353,7 @@ export function ThreadConversationPane({
           <div className={styles.inlineReply}>
             <div className={styles.inlineReplyHeader}>
               <span>
-                {`${t("mail.actions.reply")} → ${latest.from[0]?.name || latest.from[0]?.email || ""}`}
+                {t("mail.actions.reply")}: {latest.from[0]?.name || latest.from[0]?.email || ""}
               </span>
               <IconButton
                 size="s"

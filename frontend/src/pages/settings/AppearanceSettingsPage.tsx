@@ -37,10 +37,7 @@ export function AppearanceSettingsPage() {
   return (
     <>
       <Card variant="outlined" className={styles.card}>
-        <div>
-          <h3 className={styles.sectionTitle}>{t("settings.appearance.themeTitle")}</h3>
-          <p className={styles.sectionDesc}>{t("settings.appearance.themeDescription")}</p>
-        </div>
+        <h3 className={styles.sectionTitle}>{t("settings.appearance.themeTitle")}</h3>
         <ButtonGroup
           variant="connected"
           selectionMode="single"
@@ -65,10 +62,7 @@ export function AppearanceSettingsPage() {
       </Card>
 
       <Card variant="outlined" className={styles.card}>
-        <div>
-          <h3 className={styles.sectionTitle}>{t("settings.appearance.densityTitle")}</h3>
-          <p className={styles.sectionDesc}>{t("settings.appearance.densityDescription")}</p>
-        </div>
+        <h3 className={styles.sectionTitle}>{t("settings.appearance.densityTitle")}</h3>
         <ButtonGroup
           variant="connected"
           selectionMode="single"
@@ -86,10 +80,7 @@ export function AppearanceSettingsPage() {
       </Card>
 
       <Card variant="outlined" className={styles.card}>
-        <div>
-          <h3 className={styles.sectionTitle}>{t("settings.appearance.swipeTitle")}</h3>
-          <p className={styles.sectionDesc}>{t("settings.appearance.swipeDescription")}</p>
-        </div>
+        <h3 className={styles.sectionTitle}>{t("settings.appearance.swipeTitle")}</h3>
         <div className={styles.rowBetween}>
           <span>{t("settings.appearance.swipeRight")}</span>
           <MenuTrigger>

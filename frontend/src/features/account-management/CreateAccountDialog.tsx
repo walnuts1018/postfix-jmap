@@ -79,7 +79,11 @@ export function CreateAccountDialog({ isOpen, onOpenChange, onCreated }: CreateA
           value={displayName}
           onChange={setDisplayName}
         />
-        {error ? <p className={styles.error}>{error}</p> : null}
+        {error ? (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        ) : null}
       </div>
     </AlertDialog>
   );

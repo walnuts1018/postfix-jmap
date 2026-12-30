@@ -122,6 +122,7 @@
 
 .timestamp {
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
   color: var(--m3e-sys-color-on-surface-variant);
   white-space: nowrap;
 }

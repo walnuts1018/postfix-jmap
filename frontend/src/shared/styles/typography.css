@@ -44,6 +44,31 @@ body {
   color: var(--m3e-sys-color-on-surface, #1a1c1e);
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
+  overflow-wrap: break-word;
+  accent-color: var(--m3e-sys-color-primary);
+  caret-color: var(--m3e-sys-color-primary);
+}
+
+::selection {
+  background: var(--m3e-sys-color-primary-container);
+  color: var(--m3e-sys-color-on-primary-container);
+}
+
+:where(h1, h2, h3) {
+  text-wrap: balance;
+}
+
+:where(p, li) {
+  text-wrap: pretty;
+}
+
+:where(a, code) {
+  overflow-wrap: anywhere;
+}
+
+:where(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--m3e-sys-color-primary);
+  outline-offset: 2px;
 }
 
 * {
