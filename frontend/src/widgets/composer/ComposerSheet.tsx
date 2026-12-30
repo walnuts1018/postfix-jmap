@@ -88,27 +88,11 @@ export function ComposerSheet({
   const [error, setError] = useState<string | null>(null);
   const [minimized, setMinimized] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const [draftId, setDraftId] = useState<string | undefined>(undefined);
+  const draftIdRef = useRef<string | undefined>(undefined);
+  const lastSavedPayloadRef = useRef<string>("");
   const [draftState, setDraftState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const draftTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    setAccountId(initial?.accountId || defaultAccountId);
-    setTo(initial?.to ?? "");
-    setCc(initial?.cc ?? "");
-    setShowCcBcc(Boolean(initial?.cc));
-    setBcc("");
-    setSubject(initial?.subject ?? "");
-    setHtmlBody(initial?.htmlBody ?? "");
-    setPlainBody(initial?.plainBody ?? "");
-    setAttachments([]);
-    setDraftId(undefined);
-    setDraftState("idle");
-    setError(null);
-    setMinimized(false);
-  }, [defaultAccountId, initial, isOpen]);
 
   const activeAccount = accounts.find((a) => a.id === accountId) ?? accounts[0];
   const mailboxes = activeAccount ? mailboxesByAccount[activeAccount.id] : undefined;
@@ -120,6 +104,19 @@ export function ComposerSheet({
     if (!isOpen || !activeAccount || !draftMailbox) return;
     const hasContent = Boolean(to.trim() || subject.trim() || htmlBody.trim() || plainBody.trim());
     if (!hasContent) return;
+
+    const payloadKey = JSON.stringify({
+      accountId: activeAccount.id,
+      to,
+      cc,
+      bcc,
+      subject,
+      editorMode,
+      htmlBody,
+      plainBody,
+      attachments: attachments.map((a) => a.blobId),
+    });
+    if (payloadKey === lastSavedPayloadRef.current) return;
 
     if (draftTimerRef.current !== null) window.clearTimeout(draftTimerRef.current);
     draftTimerRef.current = window.setTimeout(() => {
@@ -137,11 +134,12 @@ export function ComposerSheet({
         textBody: textOut,
         ...(sanitizedHtml ? { htmlBody: sanitizedHtml } : {}),
         draftMailboxId: draftMailbox.id,
-        ...(draftId ? { previousDraftId: draftId } : {}),
+        ...(draftIdRef.current ? { previousDraftId: draftIdRef.current } : {}),
         attachments,
       })
         .then((newId) => {
-          if (newId) setDraftId(newId);
+          if (newId) draftIdRef.current = newId;
+          lastSavedPayloadRef.current = payloadKey;
           setDraftState("saved");
         })
         .catch(() => {
@@ -157,7 +155,6 @@ export function ComposerSheet({
     attachments,
     bcc,
     cc,
-    draftId,
     draftMailbox,
     editorMode,
     htmlBody,
@@ -225,7 +222,7 @@ export function ComposerSheet({
         ...(initial?.references ? { references: initial.references } : {}),
         draftMailboxId: draftMailbox.id,
         sentMailboxId: sentMailbox.id,
-        ...(draftId ? { previousDraftId: draftId } : {}),
+        ...(draftIdRef.current ? { previousDraftId: draftIdRef.current } : {}),
         attachments,
       });
       showMessage(t("mail.undo.sending"));
@@ -241,7 +238,6 @@ export function ComposerSheet({
     attachments,
     bcc,
     cc,
-    draftId,
     draftMailbox,
     editorMode,
     htmlBody,
