@@ -90,6 +90,7 @@ export function MailWorkspacePage({
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [accountSheetOpen, setAccountSheetOpen] = useState(false);
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
   const selection = useMailSelection();
 
@@ -332,9 +333,19 @@ export function MailWorkspacePage({
     [detailAccount?.address, detailAccountId, openComposer],
   );
 
-  const handleRefresh = useCallback(() => {
+  const invalidateCaches = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: THREADS_QUERY_KEY });
     void queryClient.invalidateQueries({ queryKey: ["mailboxes"] });
+  }, [queryClient]);
+
+  const handleManualRefresh = useCallback(() => {
+    setIsManualRefreshing(true);
+    void Promise.all([
+      queryClient.invalidateQueries({ queryKey: THREADS_QUERY_KEY }),
+      queryClient.invalidateQueries({ queryKey: ["mailboxes"] }),
+    ]).finally(() => {
+      setIsManualRefreshing(false);
+    });
   }, [queryClient]);
 
   const pageTitle = useMemo(() => {
@@ -484,10 +495,10 @@ export function MailWorkspacePage({
               allAccounts={accounts}
               showAccountBadge={mode === "all-inbox" || mode === "all-search"}
               isLoading={listQuery.isLoading || mailboxesQuery.isLoading}
-              isRefreshing={listQuery.isFetching && !listQuery.isLoading}
+              isRefreshing={isManualRefreshing}
               isError={listQuery.isError}
               hasMore={hasMore}
-              isLoadingMore={listQuery.isFetching && items.length > 0}
+              isLoadingMore={listQuery.isPlaceholderData}
               activeThreadKey={activeThreadKey}
               focusedIndex={focusedIndex}
               selectedCount={selection.selectedCount}
@@ -508,7 +519,7 @@ export function MailWorkspacePage({
                 });
               }}
               onToggleFilter={handleToggleFilter}
-              onRefresh={handleRefresh}
+              onRefresh={handleManualRefresh}
               onLoadMore={() => setLimit((prev) => prev + 50)}
               onOpenThread={handleOpenThread}
               onToggleSelect={(item) => selection.toggle(item.accountId, item.email.id)}
@@ -577,7 +588,7 @@ export function MailWorkspacePage({
                 actions.moveToMailbox(detailAccountId, ids, mbId, handleBackToList)
               }
               onReplyPopout={handleReplyPopout}
-              onSent={handleRefresh}
+              onSent={invalidateCaches}
             />
           }
         />
@@ -592,7 +603,7 @@ export function MailWorkspacePage({
           mailboxesByAccount={mailboxesByAccount}
           defaultAccountId={detailAccountId || accounts[0]?.id || ""}
           initial={composerInitial}
-          onSent={handleRefresh}
+          onSent={invalidateCaches}
         />
       )}
 
