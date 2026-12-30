@@ -22,6 +22,7 @@ import type {
   ThreadListItemData,
 } from "#/shared/api";
 
+import { getAccountBadgeTone, getAccountShortLabel } from "#/entities/account";
 import { EmptyState } from "#/shared/ui";
 
 import { ThreadListItem } from "./ThreadListItem.tsx";
@@ -51,7 +52,10 @@ interface ThreadListPaneProps {
   swipeLeftAction: SwipeAction;
   showMenuButton?: boolean;
   showRefreshButton?: boolean;
+  activeAccountId?: string;
   onOpenMenu?: () => void;
+  onSelectAccount?: (accountId: string) => void;
+  onManageAccounts?: () => void;
   onSearchChange: (q: string) => void;
   onSearchSubmit: (q: string) => void;
   onToggleFilter: (filter: QuickFilter) => void;
@@ -92,7 +96,10 @@ export function ThreadListPane({
   swipeLeftAction,
   showMenuButton = false,
   showRefreshButton = true,
+  activeAccountId = "all",
   onOpenMenu,
+  onSelectAccount,
+  onManageAccounts,
   onSearchChange,
   onSearchSubmit,
   onToggleFilter,
@@ -144,6 +151,54 @@ export function ThreadListPane({
             >
               <Icon name="refresh" />
             </IconButton>
+          ) : null}
+          {allAccounts.length > 0 && onSelectAccount ? (
+            <MenuTrigger>
+              <button
+                type="button"
+                className={styles.accountAvatarBtn}
+                style={(() => {
+                  const current =
+                    activeAccountId !== "all"
+                      ? allAccounts.find((a) => a.id === activeAccountId)
+                      : undefined;
+                  if (!current) return undefined;
+                  const tone = getAccountBadgeTone(current.id, allAccounts);
+                  return { backgroundColor: tone.bg, color: tone.fg };
+                })()}
+                aria-label={t("nav.switchAccount")}
+              >
+                {(() => {
+                  const current =
+                    activeAccountId !== "all"
+                      ? allAccounts.find((a) => a.id === activeAccountId)
+                      : undefined;
+                  if (!current) return <Icon name="all_inbox" opticalSize={18} />;
+                  return (current.displayName || current.address).charAt(0).toUpperCase();
+                })()}
+              </button>
+              <Menu
+                aria-label={t("nav.switchAccount")}
+                onAction={(key) => {
+                  const id = String(key);
+                  if (id === "__manage__") {
+                    onManageAccounts?.();
+                  } else {
+                    onSelectAccount(id);
+                  }
+                }}
+              >
+                <MenuItem id="all">{t("nav.allInboxes")}</MenuItem>
+                {allAccounts.map((acc) => (
+                  <MenuItem key={acc.id} id={acc.id}>
+                    {acc.displayName
+                      ? `${acc.displayName} (${acc.address})`
+                      : getAccountShortLabel(acc.address)}
+                  </MenuItem>
+                ))}
+                <MenuItem id="__manage__">{t("nav.manageAccounts")}</MenuItem>
+              </Menu>
+            </MenuTrigger>
           ) : null}
         </div>
 

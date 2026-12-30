@@ -1,3 +1,28 @@
+.collapseOuter {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 200ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 160ms ease;
+}
+
+.collapseOuterClosing {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.collapseInner {
+  overflow: hidden;
+  min-height: 0;
+  padding-bottom: 4px;
+  transition: padding-bottom 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.collapseOuterClosing .collapseInner {
+  padding-bottom: 0;
+}
+
 .swipeWrap {
   position: relative;
   overflow: hidden;
@@ -13,17 +38,24 @@
   justify-content: space-between;
   padding: 0 20px;
   color: var(--m3e-sys-color-on-primary-container);
-  background: var(--m3e-sys-color-primary-container);
+  background: var(--m3e-sys-color-surface-container-high);
   pointer-events: none;
   opacity: 0;
-  transition: opacity 140ms ease;
+  transition:
+    opacity 120ms ease,
+    background-color 140ms ease;
 }
 
 .swipeBgVisible {
   opacity: 1;
 }
 
-.swipeBgTrash {
+.swipeBgArmed {
+  background: var(--m3e-sys-color-primary-container);
+  color: var(--m3e-sys-color-on-primary-container);
+}
+
+.swipeBgTrash.swipeBgArmed {
   background: var(--m3e-sys-color-error-container);
   color: var(--m3e-sys-color-on-error-container);
 }
@@ -40,6 +72,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .collapseOuter,
   .swipeIconSlot {
     transition: none;
   }
@@ -63,8 +96,27 @@
   touch-action: pan-y;
   transition:
     background-color 140ms ease,
-    transform 180ms cubic-bezier(0.2, 0, 0, 1);
+    transform 220ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 180ms ease;
   border: 1px solid transparent;
+}
+
+.rowDragging {
+  transition: background-color 140ms ease;
+}
+
+.rowExitRight {
+  transform: translateX(105%);
+  opacity: 0;
+}
+
+.rowExitLeft {
+  transform: translateX(-105%);
+  opacity: 0;
+}
+
+.rowCollapsed {
+  opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

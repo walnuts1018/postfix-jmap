@@ -1,7 +1,7 @@
 import { Icon, IconButton } from "@kyralabs/m3exp-web/react";
 import {
   type PointerEvent as ReactPointerEvent,
-  type WheelEvent as ReactWheelEvent,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -31,8 +31,11 @@ interface ThreadListItemProps {
   onSwipeAction: (item: ThreadListItemData, action: SwipeAction) => void;
 }
 
-const SWIPE_THRESHOLD = 84;
-const SWIPE_MAX = 140;
+const DIRECTION_LOCK_SLOP = 12;
+const SLIDE_OUT_MS = 220;
+const COLLAPSE_MS = 200;
+
+type SwipePhase = "idle" | "dragging" | "slidingOut" | "collapsing";
 
 function getSwipeIcon(action: SwipeAction, isUnread: boolean): string {
   switch (action) {
@@ -47,6 +50,20 @@ function getSwipeIcon(action: SwipeAction, isUnread: boolean): string {
     case "none":
       return "";
   }
+}
+
+function isRemovalAction(action: SwipeAction): boolean {
+  return action === "archive" || action === "trash";
+}
+
+function getSwipeThreshold(rowWidth: number): number {
+  return Math.max(120, Math.min(200, Math.round(rowWidth * 0.4)));
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 }
 
 export function ThreadListItem({
@@ -72,100 +89,168 @@ export function ThreadListItem({
   const initial = (senderLabel.trim()[0] ?? "?").toUpperCase();
   const tone = getAccountBadgeTone(accountId, allAccounts);
 
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const rowRef = useRef<HTMLDivElement | null>(null);
   const startXRef = useRef<number | null>(null);
   const startYRef = useRef<number | null>(null);
-  const isHorizontalRef = useRef<boolean | null>(null);
+  const pointerIdRef = useRef<number | null>(null);
+  const lockedRef = useRef<"horizontal" | "vertical" | null>(null);
   const swipedRef = useRef(false);
-  const wheelOffsetRef = useRef(0);
-  const wheelTimerRef = useRef<number | null>(null);
-  const wheelTriggeredRef = useRef(false);
+  const dragXRef = useRef(0);
+  const slideTimerRef = useRef<number | null>(null);
+  const collapseTimerRef = useRef<number | null>(null);
+
+  const [phase, setPhase] = useState<SwipePhase>("idle");
   const [dragX, setDragX] = useState(0);
+  const [exitDir, setExitDir] = useState<"left" | "right" | null>(null);
+  const [threshold, setThreshold] = useState(140);
 
   useEffect(() => {
     return () => {
-      if (wheelTimerRef.current !== null) window.clearTimeout(wheelTimerRef.current);
+      if (slideTimerRef.current !== null) window.clearTimeout(slideTimerRef.current);
+      if (collapseTimerRef.current !== null) window.clearTimeout(collapseTimerRef.current);
     };
   }, []);
+
+  const resetGesture = useCallback(() => {
+    startXRef.current = null;
+    startYRef.current = null;
+    pointerIdRef.current = null;
+    lockedRef.current = null;
+    dragXRef.current = 0;
+  }, []);
+
+  const triggerAnimatedAction = useCallback(
+    (action: SwipeAction, direction: "left" | "right") => {
+      if (!isRemovalAction(action) || prefersReducedMotion()) {
+        resetGesture();
+        setPhase("idle");
+        setDragX(0);
+        setExitDir(null);
+        onSwipeAction(item, action);
+        return;
+      }
+
+      resetGesture();
+      setExitDir(direction);
+      setPhase("slidingOut");
+
+      slideTimerRef.current = window.setTimeout(() => {
+        setPhase("collapsing");
+        collapseTimerRef.current = window.setTimeout(() => {
+          onSwipeAction(item, action);
+        }, COLLAPSE_MS);
+      }, SLIDE_OUT_MS);
+    },
+    [item, onSwipeAction, resetGesture],
+  );
 
   const clampDrag = (raw: number): number => {
     if (raw > 0 && swipeRightAction === "none") return 0;
     if (raw < 0 && swipeLeftAction === "none") return 0;
-    return Math.max(-SWIPE_MAX, Math.min(SWIPE_MAX, raw));
+    return raw;
   };
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== "touch") return;
+    if (phase === "slidingOut" || phase === "collapsing") return;
     startXRef.current = e.clientX;
     startYRef.current = e.clientY;
-    isHorizontalRef.current = null;
+    pointerIdRef.current = e.pointerId;
+    lockedRef.current = null;
     swipedRef.current = false;
+    dragXRef.current = 0;
+    const width = wrapRef.current?.getBoundingClientRect().width ?? 360;
+    setThreshold(getSwipeThreshold(width));
   };
 
   const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (pointerIdRef.current !== e.pointerId) return;
     if (startXRef.current === null || startYRef.current === null) return;
+    if (lockedRef.current === "vertical") return;
+
     const dx = e.clientX - startXRef.current;
     const dy = e.clientY - startYRef.current;
 
-    if (isHorizontalRef.current === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
-      isHorizontalRef.current = Math.abs(dx) > Math.abs(dy);
-      if (isHorizontalRef.current) {
+    if (lockedRef.current === null) {
+      if (Math.abs(dx) < DIRECTION_LOCK_SLOP && Math.abs(dy) < DIRECTION_LOCK_SLOP) return;
+      if (Math.abs(dx) > Math.abs(dy) * 1.5) {
+        const clamped = clampDrag(dx);
+        if (clamped === 0) {
+          lockedRef.current = "vertical";
+          return;
+        }
+        lockedRef.current = "horizontal";
+        swipedRef.current = true;
+        setPhase("dragging");
         e.currentTarget.setPointerCapture(e.pointerId);
       } else {
-        startXRef.current = null;
-        startYRef.current = null;
+        lockedRef.current = "vertical";
         return;
       }
     }
 
-    if (!isHorizontalRef.current) return;
     const clamped = clampDrag(dx);
-    if (clamped !== 0) {
-      swipedRef.current = true;
-      setDragX(clamped);
-    }
+    dragXRef.current = clamped;
+    setDragX(clamped);
   };
 
-  const handlePointerEnd = () => {
-    if (startXRef.current === null && dragX === 0) return;
-    if (dragX >= SWIPE_THRESHOLD && swipeRightAction !== "none") {
-      onSwipeAction(item, swipeRightAction);
-    } else if (dragX <= -SWIPE_THRESHOLD && swipeLeftAction !== "none") {
-      onSwipeAction(item, swipeLeftAction);
-    }
-    startXRef.current = null;
-    startYRef.current = null;
-    isHorizontalRef.current = null;
-    setDragX(0);
-  };
+  const finishDrag = useCallback(
+    (allowCommit: boolean) => {
+      if (phase === "slidingOut" || phase === "collapsing") return;
+      const finalX = dragXRef.current;
+      const wasHorizontal = lockedRef.current === "horizontal";
 
-  // Trackpad two-finger horizontal swipe mirrors touch swipe behavior.
-  const handleWheel = (e: ReactWheelEvent<HTMLDivElement>) => {
-    if (Math.abs(e.deltaX) < 4 || Math.abs(e.deltaX) <= Math.abs(e.deltaY) * 1.4) return;
-    if (wheelTriggeredRef.current) return;
-    // Match Gmail direction: scrolling fingers right (negative deltaX) reveals left/archive action.
-    const next = clampDrag(wheelOffsetRef.current - e.deltaX * 0.9);
-    if (next === 0) return;
-
-    wheelOffsetRef.current = next;
-    setDragX(next);
-
-    if (wheelTimerRef.current !== null) window.clearTimeout(wheelTimerRef.current);
-    wheelTimerRef.current = window.setTimeout(() => {
-      const finalOffset = wheelOffsetRef.current;
-      wheelOffsetRef.current = 0;
-      setDragX(0);
-      if (finalOffset >= SWIPE_THRESHOLD && swipeRightAction !== "none") {
-        wheelTriggeredRef.current = true;
-        onSwipeAction(item, swipeRightAction);
-      } else if (finalOffset <= -SWIPE_THRESHOLD && swipeLeftAction !== "none") {
-        wheelTriggeredRef.current = true;
-        onSwipeAction(item, swipeLeftAction);
+      if (allowCommit && wasHorizontal) {
+        if (finalX >= threshold && swipeRightAction !== "none") {
+          triggerAnimatedAction(swipeRightAction, "right");
+          return;
+        }
+        if (finalX <= -threshold && swipeLeftAction !== "none") {
+          triggerAnimatedAction(swipeLeftAction, "left");
+          return;
+        }
       }
-      window.setTimeout(() => {
-        wheelTriggeredRef.current = false;
-      }, 280);
-    }, 140);
+
+      resetGesture();
+      setPhase("idle");
+      setDragX(0);
+    },
+    [phase, resetGesture, swipeLeftAction, swipeRightAction, threshold, triggerAnimatedAction],
+  );
+
+  const handlePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (pointerIdRef.current !== e.pointerId) return;
+    finishDrag(true);
   };
+
+  const handlePointerCancel = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (pointerIdRef.current !== e.pointerId) return;
+    finishDrag(false);
+  };
+
+  useEffect(() => {
+    const el = rowRef.current;
+    if (!el) return;
+    const onLostCapture = (e: PointerEvent) => {
+      if (pointerIdRef.current !== e.pointerId) return;
+      finishDrag(false);
+    };
+    el.addEventListener("lostpointercapture", onLostCapture);
+    return () => el.removeEventListener("lostpointercapture", onLostCapture);
+  }, [finishDrag]);
+
+  const effectiveDir = exitDir ?? (dragX > 0 ? "right" : dragX < 0 ? "left" : null);
+  const activeSwipeAction =
+    effectiveDir === "right"
+      ? swipeRightAction
+      : effectiveDir === "left"
+        ? swipeLeftAction
+        : "none";
+  const swipeIcon = getSwipeIcon(activeSwipeAction, isUnread);
+  const swipeIsTrash = activeSwipeAction === "trash";
+  const swipeArmed =
+    phase === "slidingOut" || phase === "collapsing" || Math.abs(dragX) >= threshold;
 
   const rowClass = [
     styles.row,
@@ -173,171 +258,188 @@ export function ThreadListItem({
     isActive ? styles.rowActive : "",
     isSelected ? styles.rowSelected : "",
     isFocused ? styles.rowFocused : "",
+    phase === "dragging" ? styles.rowDragging : "",
+    phase === "slidingOut" && exitDir === "right" ? styles.rowExitRight : "",
+    phase === "slidingOut" && exitDir === "left" ? styles.rowExitLeft : "",
+    phase === "collapsing" ? styles.rowCollapsed : "",
   ]
     .filter(Boolean)
     .join(" ");
 
-  const activeSwipeAction = dragX > 0 ? swipeRightAction : dragX < 0 ? swipeLeftAction : "none";
-  const swipeIcon = getSwipeIcon(activeSwipeAction, isUnread);
-  const swipeIsTrash = activeSwipeAction === "trash";
-  const swipeArmed = Math.abs(dragX) >= SWIPE_THRESHOLD;
+  const outerClass = [
+    styles.collapseOuter,
+    phase === "collapsing" ? styles.collapseOuterClosing : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
-    <div className={styles.swipeWrap} onWheel={handleWheel}>
-      <div
-        className={[
-          styles.swipeBg,
-          Math.abs(dragX) > 12 ? styles.swipeBgVisible : "",
-          swipeIsTrash ? styles.swipeBgTrash : "",
-          swipeArmed ? styles.swipeBgArmed : "",
-        ]
-          .filter(Boolean)
-          .join(" ")}
-        aria-hidden="true"
-      >
-        <span className={styles.swipeIconSlot}>
-          {dragX > 0 && swipeIcon ? <Icon name={swipeIcon} /> : null}
-        </span>
-        <span className={styles.swipeIconSlot}>
-          {dragX < 0 && swipeIcon ? <Icon name={swipeIcon} /> : null}
-        </span>
-      </div>
-
-      <div
-        className={rowClass}
-        style={dragX !== 0 ? { transform: `translateX(${dragX}px)` } : undefined}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerEnd}
-        onPointerCancel={handlePointerEnd}
-      >
-        <button
-          type="button"
-          className={[
-            styles.avatarBtn,
-            density === "compact" ? styles.avatarBtnCompact : "",
-            isSelected ? styles.avatarBtnSelected : "",
-          ]
-            .filter(Boolean)
-            .join(" ")}
-          style={!isSelected ? { backgroundColor: tone.bg, color: tone.fg } : undefined}
-          aria-label={t("mail.selectMessage", { subject: email.subject || t("common.noSubject") })}
-          aria-pressed={isSelected}
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleSelect(item);
-          }}
-        >
-          {isSelected ? <Icon name="check" /> : initial}
-        </button>
-
-        <button
-          type="button"
-          className={styles.contentBtn}
-          onClick={() => {
-            if (swipedRef.current) {
-              swipedRef.current = false;
-              return;
-            }
-            onOpen(item);
-          }}
-        >
-          <div className={styles.topLine}>
-            {isUnread ? <span className={styles.unreadDot} aria-hidden="true" /> : null}
-            <span
-              className={[styles.sender, isUnread ? styles.senderUnread : ""]
-                .filter(Boolean)
-                .join(" ")}
-            >
-              {senderLabel}
+    <div className={outerClass}>
+      <div className={styles.collapseInner}>
+        <div ref={wrapRef} className={styles.swipeWrap}>
+          <div
+            className={[
+              styles.swipeBg,
+              effectiveDir !== null && (Math.abs(dragX) > 12 || phase !== "idle")
+                ? styles.swipeBgVisible
+                : "",
+              swipeIsTrash ? styles.swipeBgTrash : "",
+              swipeArmed ? styles.swipeBgArmed : "",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+            aria-hidden="true"
+          >
+            <span className={styles.swipeIconSlot}>
+              {effectiveDir === "right" && swipeIcon ? <Icon name={swipeIcon} /> : null}
             </span>
-            {threadMessageCount > 1 ? (
-              <span className={styles.countBadge}>{threadMessageCount}</span>
-            ) : null}
-          </div>
-
-          <div className={styles.subjectLine}>
-            <span
-              className={[styles.subject, isUnread ? styles.subjectUnread : ""]
-                .filter(Boolean)
-                .join(" ")}
-            >
-              {email.subject || t("common.noSubject")}
+            <span className={styles.swipeIconSlot}>
+              {effectiveDir === "left" && swipeIcon ? <Icon name={swipeIcon} /> : null}
             </span>
           </div>
 
-          {density === "comfortable" && email.preview ? (
-            <div className={styles.preview}>{email.preview}</div>
-          ) : null}
+          <div
+            ref={rowRef}
+            className={rowClass}
+            style={phase === "dragging" ? { transform: `translateX(${dragX}px)` } : undefined}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerCancel}
+          >
+            <button
+              type="button"
+              className={[
+                styles.avatarBtn,
+                density === "compact" ? styles.avatarBtnCompact : "",
+                isSelected ? styles.avatarBtnSelected : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              style={!isSelected ? { backgroundColor: tone.bg, color: tone.fg } : undefined}
+              aria-label={t("mail.selectMessage", {
+                subject: email.subject || t("common.noSubject"),
+              })}
+              aria-pressed={isSelected}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleSelect(item);
+              }}
+            >
+              {isSelected ? <Icon name="check" /> : initial}
+            </button>
 
-          {showAccountBadge || email.hasAttachment ? (
-            <div className={styles.metaRow}>
-              {showAccountBadge ? (
+            <button
+              type="button"
+              className={styles.contentBtn}
+              onClick={() => {
+                if (swipedRef.current) {
+                  swipedRef.current = false;
+                  return;
+                }
+                onOpen(item);
+              }}
+            >
+              <div className={styles.topLine}>
+                {isUnread ? <span className={styles.unreadDot} aria-hidden="true" /> : null}
                 <span
-                  className={styles.accountBadge}
-                  style={{ backgroundColor: tone.bg, color: tone.fg }}
+                  className={[styles.sender, isUnread ? styles.senderUnread : ""]
+                    .filter(Boolean)
+                    .join(" ")}
                 >
-                  {getAccountShortLabel(accountAddress)}
+                  {senderLabel}
                 </span>
+                {threadMessageCount > 1 ? (
+                  <span className={styles.countBadge}>{threadMessageCount}</span>
+                ) : null}
+              </div>
+
+              <div className={styles.subjectLine}>
+                <span
+                  className={[styles.subject, isUnread ? styles.subjectUnread : ""]
+                    .filter(Boolean)
+                    .join(" ")}
+                >
+                  {email.subject || t("common.noSubject")}
+                </span>
+              </div>
+
+              {density === "comfortable" && email.preview ? (
+                <div className={styles.preview}>{email.preview}</div>
               ) : null}
-              {email.hasAttachment ? (
-                <Icon name="attach_file" opticalSize={16} label={t("mail.hasAttachment")} />
+
+              {showAccountBadge || email.hasAttachment ? (
+                <div className={styles.metaRow}>
+                  {showAccountBadge ? (
+                    <span
+                      className={styles.accountBadge}
+                      style={{ backgroundColor: tone.bg, color: tone.fg }}
+                    >
+                      {getAccountShortLabel(accountAddress)}
+                    </span>
+                  ) : null}
+                  {email.hasAttachment ? (
+                    <Icon name="attach_file" opticalSize={16} label={t("mail.hasAttachment")} />
+                  ) : null}
+                </div>
               ) : null}
+            </button>
+
+            <div className={styles.trailing}>
+              <span
+                className={[styles.date, isUnread ? styles.dateUnread : ""]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                {formatRelativeDate(email.receivedAt, i18n.language)}
+              </span>
+              <IconButton
+                size="s"
+                variant="standard"
+                className={isStarred ? styles.starActive : undefined}
+                aria-label={isStarred ? t("mail.actions.unstar") : t("mail.actions.star")}
+                onPress={() => onToggleStar(item)}
+              >
+                <Icon name="star" fill={isStarred} />
+              </IconButton>
             </div>
-          ) : null}
-        </button>
 
-        <div className={styles.trailing}>
-          <span
-            className={[styles.date, isUnread ? styles.dateUnread : ""].filter(Boolean).join(" ")}
-          >
-            {formatRelativeDate(email.receivedAt, i18n.language)}
-          </span>
-          <IconButton
-            size="s"
-            variant="standard"
-            className={isStarred ? styles.starActive : undefined}
-            aria-label={isStarred ? t("mail.actions.unstar") : t("mail.actions.star")}
-            onPress={() => onToggleStar(item)}
-          >
-            <Icon name="star" fill={isStarred} />
-          </IconButton>
-        </div>
-
-        <div className={styles.hoverActions} role="toolbar" aria-label={t("mail.bulkActions")}>
-          <IconButton
-            size="s"
-            variant="standard"
-            aria-label={t("mail.actions.archive")}
-            onPress={() => onSwipeAction(item, "archive")}
-          >
-            <Icon name="archive" />
-          </IconButton>
-          <IconButton
-            size="s"
-            variant="standard"
-            aria-label={t("mail.actions.delete")}
-            onPress={() => onSwipeAction(item, "trash")}
-          >
-            <Icon name="delete" />
-          </IconButton>
-          <IconButton
-            size="s"
-            variant="standard"
-            aria-label={isUnread ? t("mail.actions.markRead") : t("mail.actions.markUnread")}
-            onPress={() => onSwipeAction(item, "toggleRead")}
-          >
-            <Icon name={isUnread ? "mark_email_read" : "mark_email_unread"} />
-          </IconButton>
-          <IconButton
-            size="s"
-            variant="standard"
-            className={isStarred ? styles.starActive : undefined}
-            aria-label={isStarred ? t("mail.actions.unstar") : t("mail.actions.star")}
-            onPress={() => onToggleStar(item)}
-          >
-            <Icon name="star" fill={isStarred} />
-          </IconButton>
+            <div className={styles.hoverActions} role="toolbar" aria-label={t("mail.bulkActions")}>
+              <IconButton
+                size="s"
+                variant="standard"
+                aria-label={t("mail.actions.archive")}
+                onPress={() => triggerAnimatedAction("archive", "right")}
+              >
+                <Icon name="archive" />
+              </IconButton>
+              <IconButton
+                size="s"
+                variant="standard"
+                aria-label={t("mail.actions.delete")}
+                onPress={() => triggerAnimatedAction("trash", "left")}
+              >
+                <Icon name="delete" />
+              </IconButton>
+              <IconButton
+                size="s"
+                variant="standard"
+                aria-label={isUnread ? t("mail.actions.markRead") : t("mail.actions.markUnread")}
+                onPress={() => onSwipeAction(item, "toggleRead")}
+              >
+                <Icon name={isUnread ? "mark_email_read" : "mark_email_unread"} />
+              </IconButton>
+              <IconButton
+                size="s"
+                variant="standard"
+                className={isStarred ? styles.starActive : undefined}
+                aria-label={isStarred ? t("mail.actions.unstar") : t("mail.actions.star")}
+                onPress={() => onToggleStar(item)}
+              >
+                <Icon name="star" fill={isStarred} />
+              </IconButton>
+            </div>
+          </div>
         </div>
       </div>
     </div>

@@ -510,7 +510,26 @@ export function MailWorkspacePage({
               swipeLeftAction={swipeLeft}
               showMenuButton={isSinglePane}
               showRefreshButton={!isSinglePane}
+              activeAccountId={
+                mode === "all-inbox" || mode === "all-search" ? "all" : (activeAccount?.id ?? "all")
+              }
               onOpenMenu={() => setMobileDrawerOpen(true)}
+              onSelectAccount={(targetAccountId) => {
+                selection.clear();
+                if (targetAccountId === "all") {
+                  void navigate({ to: "/mail/all/inbox" });
+                  return;
+                }
+                const mbs = mailboxesByAccount[targetAccountId] ?? [];
+                const inbox = mbs.find((mb) => mb.role === "inbox") ?? mbs[0];
+                if (inbox) {
+                  void navigate({
+                    to: "/mail/$accountId/$mailboxId",
+                    params: { accountId: targetAccountId, mailboxId: inbox.id },
+                  });
+                }
+              }}
+              onManageAccounts={() => void navigate({ to: "/settings/accounts" })}
               onSearchChange={setSearchInput}
               onSearchSubmit={(q) => {
                 void navigate({
