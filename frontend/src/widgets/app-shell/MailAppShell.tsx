@@ -185,8 +185,9 @@ export function MailAppShell({
         selectedKey={selectedNavKey}
         onSelectionChange={(key) => onSelectNavKey(key)}
         expandedFrom="large"
+        expandedType="navigation-drawer"
         primaryAction={primaryAction}
-        primaryActionAlignment="end"
+        primaryActionAlignment="start"
       >
         <div className={styles.content}>{children}</div>
       </NavigationSuiteScaffold>

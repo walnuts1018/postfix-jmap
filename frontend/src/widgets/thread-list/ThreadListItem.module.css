@@ -16,7 +16,7 @@
   background: var(--m3e-sys-color-primary-container);
   pointer-events: none;
   opacity: 0;
-  transition: opacity 150ms ease;
+  transition: opacity 140ms ease;
 }
 
 .swipeBgVisible {
@@ -26,6 +26,27 @@
 .swipeBgTrash {
   background: var(--m3e-sys-color-error-container);
   color: var(--m3e-sys-color-on-error-container);
+}
+
+.swipeIconSlot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.swipeBgArmed .swipeIconSlot {
+  transform: scale(1.2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swipeIconSlot {
+    transition: none;
+  }
+
+  .swipeBgArmed .swipeIconSlot {
+    transform: none;
+  }
 }
 
 .row {
@@ -232,6 +253,40 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
+}
+
+.hoverActions {
+  display: none;
+  position: absolute;
+  inset-inline-end: 8px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  border-radius: var(--m3e-sys-shape-corner-full);
+  background: var(--m3e-sys-color-surface-container-low);
+  z-index: 2;
+}
+
+.rowActive .hoverActions {
+  background: var(--m3e-sys-color-secondary-container);
+}
+
+.rowSelected .hoverActions {
+  background: var(--m3e-sys-color-primary-container);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .swipeWrap:hover .hoverActions,
+  .row:focus-within .hoverActions {
+    display: flex;
+  }
+
+  .swipeWrap:hover .trailing,
+  .row:focus-within .trailing {
+    visibility: hidden;
+  }
 }
 
 .starActive {

@@ -268,12 +268,15 @@ export function MailWorkspacePage({
   const handleSwipeAction = useCallback(
     (item: ThreadListItemData, action: SwipeAction) => {
       const grouped = new Map([[item.accountId, [item.email.id]]]);
+      const isCurrentThread =
+        item.accountId === detailAccountId && item.email.threadId === threadId;
+      const afterRemove = isCurrentThread ? handleBackToList : undefined;
       switch (action) {
         case "archive":
-          actions.archiveEmails(grouped);
+          actions.archiveEmails(grouped, afterRemove);
           break;
         case "trash":
-          actions.trashEmails(grouped);
+          actions.trashEmails(grouped, afterRemove);
           break;
         case "toggleRead":
           void actions.setKeywords(item.accountId, [item.email.id], {
@@ -289,7 +292,7 @@ export function MailWorkspacePage({
           break;
       }
     },
-    [actions],
+    [actions, detailAccountId, handleBackToList, threadId],
   );
 
   const openComposer = useCallback((init?: ComposerInitialState) => {
@@ -495,6 +498,7 @@ export function MailWorkspacePage({
               swipeRightAction={swipeRight}
               swipeLeftAction={swipeLeft}
               showMenuButton={isSinglePane}
+              showRefreshButton={!isSinglePane}
               onOpenMenu={() => setMobileDrawerOpen(true)}
               onSearchChange={setSearchInput}
               onSearchSubmit={(q) => {
@@ -548,6 +552,7 @@ export function MailWorkspacePage({
           }
           detailPane={
             <ThreadConversationPane
+              key={activeThreadKey ?? "empty"}
               account={detailAccount}
               mailboxes={detailMailboxes}
               messages={detailMessages}

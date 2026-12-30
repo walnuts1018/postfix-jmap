@@ -46,9 +46,7 @@
 }
 
 .messageCard {
-  padding: 14px 16px;
-  border-radius: var(--m3e-sys-shape-corner-large);
-  border: 1px solid var(--m3e-sys-color-outline-variant);
+  padding: 16px;
   background: var(--m3e-sys-color-surface);
 }
 

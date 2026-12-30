@@ -50,6 +50,7 @@ interface ThreadListPaneProps {
   swipeRightAction: SwipeAction;
   swipeLeftAction: SwipeAction;
   showMenuButton?: boolean;
+  showRefreshButton?: boolean;
   onOpenMenu?: () => void;
   onSearchChange: (q: string) => void;
   onSearchSubmit: (q: string) => void;
@@ -90,6 +91,7 @@ export function ThreadListPane({
   swipeRightAction,
   swipeLeftAction,
   showMenuButton = false,
+  showRefreshButton = true,
   onOpenMenu,
   onSearchChange,
   onSearchSubmit,
@@ -134,9 +136,15 @@ export function ThreadListPane({
             placeholder={t("mail.searchPlaceholder")}
             aria-label={t("mail.searchLabel")}
           />
-          <IconButton variant="standard" aria-label={t("mail.refreshMessages")} onPress={onRefresh}>
-            <Icon name="refresh" />
-          </IconButton>
+          {showRefreshButton ? (
+            <IconButton
+              variant="standard"
+              aria-label={t("mail.refreshMessages")}
+              onPress={onRefresh}
+            >
+              <Icon name="refresh" />
+            </IconButton>
+          ) : null}
         </div>
 
         <div className={styles.titleRow}>
