@@ -1,10 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
-
-import { AccountsPage } from "#/pages/accounts";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/accounts")({
-  head: () => ({
-    meta: [{ title: "Accounts | walnuts-mail" }],
-  }),
-  component: AccountsPage,
+  beforeLoad: () => {
+    throw redirect({ to: "/settings/accounts" });
+  },
 });

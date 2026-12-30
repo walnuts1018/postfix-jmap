@@ -1,0 +1,38 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--m3e-sys-shape-corner-medium);
+  background: var(--m3e-sys-color-surface-container-high);
+  color: var(--m3e-sys-color-on-surface-variant);
+  font-size: 13px;
+}
+
+.bannerText {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.frame {
+  width: 100%;
+  min-height: 260px;
+  height: 460px;
+  border: 1px solid var(--m3e-sys-color-outline-variant);
+  border-radius: var(--m3e-sys-shape-corner-medium);
+  background: #fff;
+  resize: vertical;
+}
+
+.frameDark {
+  background: #1b1b1f;
+}

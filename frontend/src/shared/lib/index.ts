@@ -1,3 +1,7 @@
-export { cn } from "./cn.ts";
 export { formatBytes, formatFullDateTime, formatRelativeDate } from "./format.ts";
-export { buildSandboxedSrcDoc, sanitizeEmailHtml } from "./sanitize.ts";
+export {
+  buildSandboxedSrcDoc,
+  htmlToPlainText,
+  sanitizeComposerHtml,
+  sanitizeEmailHtml,
+} from "./sanitize.ts";

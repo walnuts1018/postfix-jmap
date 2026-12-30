@@ -1,0 +1,479 @@
+import {
+  Button,
+  FullScreenDialog,
+  Icon,
+  IconButton,
+  InputChip,
+  TextField,
+  useWindowSizeClass,
+} from "@kyralabs/m3exp-web/react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { useUndoSnackbar } from "#/app/providers";
+import { findMailboxByRole } from "#/entities/mailbox";
+import {
+  type ComposerAttachment,
+  type JMAPMailbox,
+  type MailAccount,
+  saveDraft,
+  sendEmail,
+  uploadBlob,
+} from "#/shared/api";
+import { formatBytes, htmlToPlainText, sanitizeComposerHtml } from "#/shared/lib";
+
+import { RichTextEditor } from "./RichTextEditor.tsx";
+
+import styles from "./ComposerSheet.module.css";
+
+export interface ComposerInitialState {
+  accountId?: string;
+  to?: string;
+  cc?: string;
+  subject?: string;
+  htmlBody?: string;
+  plainBody?: string;
+  inReplyTo?: string[];
+  references?: string[];
+  titleKey?:
+    | "composer.title"
+    | "composer.replyTitle"
+    | "composer.replyAllTitle"
+    | "composer.forwardTitle";
+}
+
+interface ComposerSheetProps {
+  isOpen: boolean;
+  onClose: () => void;
+  accounts: MailAccount[];
+  mailboxesByAccount: Record<string, JMAPMailbox[]>;
+  defaultAccountId: string;
+  initial?: ComposerInitialState | null;
+  onSent?: () => void;
+}
+
+function parseAddresses(raw: string): string[] {
+  return raw
+    .split(/[,;\s]+/)
+    .map((s) => s.trim())
+    .filter((s) => s.includes("@"));
+}
+
+export function ComposerSheet({
+  isOpen,
+  onClose,
+  accounts,
+  mailboxesByAccount,
+  defaultAccountId,
+  initial,
+  onSent,
+}: ComposerSheetProps) {
+  const { t } = useTranslation();
+  const { showMessage } = useUndoSnackbar();
+  const sizeClass = useWindowSizeClass();
+  const isCompact = sizeClass.widthClass === "compact" || sizeClass.widthClass === "medium";
+
+  const [accountId, setAccountId] = useState(initial?.accountId || defaultAccountId);
+  const [to, setTo] = useState(initial?.to ?? "");
+  const [cc, setCc] = useState(initial?.cc ?? "");
+  const [showCcBcc, setShowCcBcc] = useState(Boolean(initial?.cc));
+  const [bcc, setBcc] = useState("");
+  const [subject, setSubject] = useState(initial?.subject ?? "");
+  const [editorMode, setEditorMode] = useState<"rich" | "plain">("rich");
+  const [htmlBody, setHtmlBody] = useState(initial?.htmlBody ?? "");
+  const [plainBody, setPlainBody] = useState(initial?.plainBody ?? "");
+  const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [minimized, setMinimized] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [draftId, setDraftId] = useState<string | undefined>(undefined);
+  const [draftState, setDraftState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const draftTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setAccountId(initial?.accountId || defaultAccountId);
+    setTo(initial?.to ?? "");
+    setCc(initial?.cc ?? "");
+    setShowCcBcc(Boolean(initial?.cc));
+    setBcc("");
+    setSubject(initial?.subject ?? "");
+    setHtmlBody(initial?.htmlBody ?? "");
+    setPlainBody(initial?.plainBody ?? "");
+    setAttachments([]);
+    setDraftId(undefined);
+    setDraftState("idle");
+    setError(null);
+    setMinimized(false);
+  }, [defaultAccountId, initial, isOpen]);
+
+  const activeAccount = accounts.find((a) => a.id === accountId) ?? accounts[0];
+  const mailboxes = activeAccount ? mailboxesByAccount[activeAccount.id] : undefined;
+  const draftMailbox = findMailboxByRole(mailboxes, "drafts");
+  const sentMailbox = findMailboxByRole(mailboxes, "sent");
+
+  // Auto-save draft after 2000ms idle
+  useEffect(() => {
+    if (!isOpen || !activeAccount || !draftMailbox) return;
+    const hasContent = Boolean(to.trim() || subject.trim() || htmlBody.trim() || plainBody.trim());
+    if (!hasContent) return;
+
+    if (draftTimerRef.current !== null) window.clearTimeout(draftTimerRef.current);
+    draftTimerRef.current = window.setTimeout(() => {
+      setDraftState("saving");
+      const sanitizedHtml = editorMode === "rich" ? sanitizeComposerHtml(htmlBody) : undefined;
+      const textOut = editorMode === "rich" ? htmlToPlainText(sanitizedHtml ?? "") : plainBody;
+      void saveDraft({
+        accountId: activeAccount.id,
+        fromAddress: activeAccount.address,
+        fromName: activeAccount.displayName,
+        to: parseAddresses(to),
+        cc: parseAddresses(cc),
+        bcc: parseAddresses(bcc),
+        subject: subject.trim(),
+        textBody: textOut,
+        ...(sanitizedHtml ? { htmlBody: sanitizedHtml } : {}),
+        draftMailboxId: draftMailbox.id,
+        ...(draftId ? { previousDraftId: draftId } : {}),
+        attachments,
+      })
+        .then((newId) => {
+          if (newId) setDraftId(newId);
+          setDraftState("saved");
+        })
+        .catch(() => {
+          setDraftState("error");
+        });
+    }, 2000);
+
+    return () => {
+      if (draftTimerRef.current !== null) window.clearTimeout(draftTimerRef.current);
+    };
+  }, [
+    activeAccount,
+    attachments,
+    bcc,
+    cc,
+    draftId,
+    draftMailbox,
+    editorMode,
+    htmlBody,
+    isOpen,
+    plainBody,
+    subject,
+    to,
+  ]);
+
+  const handleUploadFiles = useCallback(
+    async (files: FileList | null) => {
+      if (!files || files.length === 0 || !activeAccount) return;
+      setUploading(true);
+      setError(null);
+      try {
+        const results = await Promise.all(
+          Array.from(files).map(async (file) => {
+            const uploaded = await uploadBlob(activeAccount.id, file);
+            return {
+              blobId: uploaded.blobId,
+              name: file.name,
+              type: uploaded.type,
+              size: uploaded.size,
+            };
+          }),
+        );
+        setAttachments((prev) => [...prev, ...results]);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : t("composer.uploadFailed"));
+      } finally {
+        setUploading(false);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+      }
+    },
+    [activeAccount, t],
+  );
+
+  const handleSend = useCallback(async () => {
+    if (!activeAccount || !draftMailbox || !sentMailbox) {
+      setError(t("composer.mailboxesNotReady"));
+      return;
+    }
+    const toList = parseAddresses(to);
+    if (toList.length === 0) {
+      setError(t("composer.recipientRequired"));
+      return;
+    }
+    setSending(true);
+    setError(null);
+    if (draftTimerRef.current !== null) window.clearTimeout(draftTimerRef.current);
+    try {
+      const sanitizedHtml = editorMode === "rich" ? sanitizeComposerHtml(htmlBody) : undefined;
+      const textOut = editorMode === "rich" ? htmlToPlainText(sanitizedHtml ?? "") : plainBody;
+      await sendEmail({
+        accountId: activeAccount.id,
+        fromAddress: activeAccount.address,
+        fromName: activeAccount.displayName,
+        to: toList,
+        cc: parseAddresses(cc),
+        bcc: parseAddresses(bcc),
+        subject: subject.trim(),
+        textBody: textOut,
+        ...(sanitizedHtml ? { htmlBody: sanitizedHtml } : {}),
+        ...(initial?.inReplyTo ? { inReplyTo: initial.inReplyTo } : {}),
+        ...(initial?.references ? { references: initial.references } : {}),
+        draftMailboxId: draftMailbox.id,
+        sentMailboxId: sentMailbox.id,
+        ...(draftId ? { previousDraftId: draftId } : {}),
+        attachments,
+      });
+      showMessage(t("mail.undo.sending"));
+      onSent?.();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to send");
+    } finally {
+      setSending(false);
+    }
+  }, [
+    activeAccount,
+    attachments,
+    bcc,
+    cc,
+    draftId,
+    draftMailbox,
+    editorMode,
+    htmlBody,
+    initial?.inReplyTo,
+    initial?.references,
+    onClose,
+    onSent,
+    plainBody,
+    sentMailbox,
+    showMessage,
+    subject,
+    t,
+    to,
+  ]);
+
+  if (!isOpen) return null;
+
+  const title = t(initial?.titleKey ?? "composer.title");
+
+  const composerContent = (
+    <>
+      <div className={styles.fields}>
+        <TextField
+          variant="outlined"
+          label={t("composer.to")}
+          placeholder={t("composer.toPlaceholder")}
+          value={to}
+          onChange={setTo}
+          type="email"
+          trailingIcon={
+            !showCcBcc ? (
+              <Button variant="text" size="xs" onPress={() => setShowCcBcc(true)}>
+                Cc/Bcc
+              </Button>
+            ) : undefined
+          }
+        />
+        {showCcBcc ? (
+          <>
+            <TextField
+              variant="outlined"
+              label={t("composer.cc")}
+              placeholder={t("composer.toPlaceholder")}
+              value={cc}
+              onChange={setCc}
+              type="email"
+            />
+            <TextField
+              variant="outlined"
+              label={t("composer.bcc")}
+              placeholder={t("composer.toPlaceholder")}
+              value={bcc}
+              onChange={setBcc}
+              type="email"
+            />
+          </>
+        ) : null}
+        <TextField
+          variant="outlined"
+          label={t("composer.subject")}
+          placeholder={t("composer.subjectPlaceholder")}
+          value={subject}
+          onChange={setSubject}
+        />
+      </div>
+
+      <RichTextEditor
+        mode={editorMode}
+        onModeChange={(next) => {
+          if (next === "plain" && editorMode === "rich") {
+            setPlainBody(htmlToPlainText(htmlBody));
+          }
+          setEditorMode(next);
+        }}
+        htmlValue={htmlBody}
+        plainValue={plainBody}
+        onHtmlChange={setHtmlBody}
+        onPlainChange={setPlainBody}
+      />
+
+      {attachments.length > 0 ? (
+        <div className={styles.attachments}>
+          {attachments.map((att) => (
+            <span key={att.blobId} style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
+              <InputChip leadingIcon={<Icon name="attach_file" />}>
+                {`${att.name} (${formatBytes(att.size)})`}
+              </InputChip>
+              <IconButton
+                size="xs"
+                variant="standard"
+                aria-label={t("composer.removeAttachment", { name: att.name })}
+                onPress={() =>
+                  setAttachments((prev) => prev.filter((a) => a.blobId !== att.blobId))
+                }
+              >
+                <Icon name="close" />
+              </IconButton>
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      {error ? <p className={styles.error}>{error}</p> : null}
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        className={styles.hiddenFile}
+        onChange={(e) => void handleUploadFiles(e.target.files)}
+        aria-label={t("composer.attach")}
+      />
+    </>
+  );
+
+  if (isCompact) {
+    return (
+      <FullScreenDialog
+        isOpen={isOpen}
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
+        headline={title}
+        closeLabel={t("common.close")}
+        action={
+          <Button
+            variant="filled"
+            size="s"
+            isDisabled={sending || uploading}
+            onPress={() => void handleSend()}
+          >
+            {sending ? t("composer.sending") : t("composer.send")}
+          </Button>
+        }
+      >
+        <div className={styles.mobileBody}>
+          {composerContent}
+          <div className={styles.footerLeft}>
+            <Button
+              variant="outlined"
+              size="s"
+              icon={<Icon name="attach_file" />}
+              isDisabled={uploading}
+              onPress={() => fileInputRef.current?.click()}
+            >
+              {t("composer.attach")}
+            </Button>
+            {draftState === "saving" ? (
+              <span className={styles.draftStatus}>{t("composer.draftSaving")}</span>
+            ) : draftState === "saved" ? (
+              <span className={styles.draftStatus}>{t("composer.draftSaved")}</span>
+            ) : null}
+          </div>
+        </div>
+      </FullScreenDialog>
+    );
+  }
+
+  const sheetClass = [
+    styles.docked,
+    minimized ? styles.dockedMinimized : "",
+    !minimized && expanded ? styles.dockedExpanded : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <section className={sheetClass} aria-label={title}>
+      <div className={styles.header}>
+        <span className={styles.headerTitle}>{subject.trim() || title}</span>
+        <div className={styles.headerActions}>
+          <IconButton
+            size="s"
+            variant="standard"
+            aria-label={t("composer.minimize")}
+            onPress={() => setMinimized((v) => !v)}
+          >
+            <Icon name={minimized ? "expand_less" : "minimize"} />
+          </IconButton>
+          <IconButton
+            size="s"
+            variant="standard"
+            aria-label={t("composer.expand")}
+            onPress={() => {
+              setMinimized(false);
+              setExpanded((v) => !v);
+            }}
+          >
+            <Icon name="open_in_full" />
+          </IconButton>
+          <IconButton size="s" variant="standard" aria-label={t("common.close")} onPress={onClose}>
+            <Icon name="close" />
+          </IconButton>
+        </div>
+      </div>
+
+      {!minimized ? (
+        <>
+          <div className={styles.body}>{composerContent}</div>
+          <div className={styles.footer}>
+            <div className={styles.footerLeft}>
+              <Button
+                variant="filled"
+                size="m"
+                icon={<Icon name="send" />}
+                isDisabled={sending || uploading}
+                onPress={() => void handleSend()}
+              >
+                {sending ? t("composer.sending") : t("composer.send")}
+              </Button>
+              <IconButton
+                size="m"
+                variant="standard"
+                aria-label={t("composer.attach")}
+                isDisabled={uploading}
+                onPress={() => fileInputRef.current?.click()}
+              >
+                <Icon name="attach_file" />
+              </IconButton>
+            </div>
+            <span className={styles.draftStatus}>
+              {draftState === "saving"
+                ? t("composer.draftSaving")
+                : draftState === "saved"
+                  ? t("composer.draftSaved")
+                  : draftState === "error"
+                    ? t("composer.draftSaveFailed")
+                    : (activeAccount?.address ?? "")}
+            </span>
+          </div>
+        </>
+      ) : null}
+    </section>
+  );
+}

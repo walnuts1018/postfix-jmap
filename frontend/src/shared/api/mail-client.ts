@@ -1,9 +1,14 @@
 import type {
   AccountGrant,
+  EmailQueryFilter,
+  JMAPChangesResult,
   JMAPEmail,
   JMAPMailbox,
   JMAPSession,
+  JMAPThread,
   MailAccount,
+  ThreadListItemData,
+  ThreadQueryResult,
 } from "./mail-types.ts";
 
 const JMAP_USING = [
@@ -12,9 +17,26 @@ const JMAP_USING = [
   "urn:ietf:params:jmap:submission",
 ];
 
-type JMAPInvocation = [string, Record<string, unknown>, string];
+const LIST_EMAIL_PROPERTIES = [
+  "id",
+  "blobId",
+  "threadId",
+  "mailboxIds",
+  "keywords",
+  "size",
+  "receivedAt",
+  "sentAt",
+  "from",
+  "to",
+  "cc",
+  "subject",
+  "preview",
+  "hasAttachment",
+];
 
-interface JMAPResponse {
+export type JMAPInvocation = [string, Record<string, unknown>, string];
+
+export interface JMAPResponse {
   methodResponses: JMAPInvocation[];
   createdIds?: Record<string, string>;
   sessionState: string;
@@ -100,6 +122,15 @@ function isJmapEmail(value: unknown): value is JMAPEmail {
   );
 }
 
+function parseThread(value: unknown): JMAPThread | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.id !== "string" || !Array.isArray(value.emailIds)) return null;
+  return {
+    id: value.id,
+    emailIds: value.emailIds.filter((id): id is string => typeof id === "string"),
+  };
+}
+
 function parseMailbox(value: unknown): JMAPMailbox {
   const mailbox = expectRecord(value, "mailbox");
   return {
@@ -163,8 +194,6 @@ async function fetchJson(input: string, init?: RequestInit): Promise<unknown> {
     headers,
   });
   if (res.status === 401) {
-    // Redirect automatically only once per session to avoid looping when the API
-    // rejects a freshly issued token.
     const retryKey = "wm_auth_redirected";
     if (!window.sessionStorage.getItem(retryKey)) {
       window.sessionStorage.setItem(retryKey, "1");
@@ -174,7 +203,7 @@ async function fetchJson(input: string, init?: RequestInit): Promise<unknown> {
     throw new Error("Authentication rejected by the mail API (401 unauthorized).");
   }
   if (res.ok) {
-    window.sessionStorage.removeItem("wm_auth_redirected");
+    window.sessionStorage.removeItem(retryKeyName);
   }
   if (!res.ok) {
     const raw: unknown = await res.json().catch(() => null);
@@ -189,6 +218,8 @@ async function fetchJson(input: string, init?: RequestInit): Promise<unknown> {
   }
   return res.json();
 }
+
+const retryKeyName = "wm_auth_redirected";
 
 export async function getSession(): Promise<JMAPSession> {
   const session = expectRecord(await fetchJson("/proxy/jmap/session"), "JMAP session");
@@ -227,12 +258,208 @@ export async function listMailboxes(accountId: string): Promise<JMAPMailbox[]> {
   return Array.isArray(list) ? list.map(parseMailbox) : [];
 }
 
-export interface EmailQueryFilter {
-  inMailbox?: string;
-  text?: string;
-  hasKeyword?: string;
-  notKeyword?: string;
-  hasAttachment?: boolean;
+/**
+ * Single round-trip fetch of Email/query -> Email/get -> Thread/get using #resultReference.
+ */
+export async function queryThreadsWithEmails(
+  account: Pick<MailAccount, "id" | "address" | "displayName">,
+  filter: EmailQueryFilter,
+  limit = 50,
+  position = 0,
+): Promise<ThreadQueryResult> {
+  const res = await callJmap([
+    [
+      "Email/query",
+      {
+        accountId: account.id,
+        filter,
+        sort: [{ property: "receivedAt", isAscending: false }],
+        collapseThreads: true,
+        position,
+        limit,
+        calculateTotal: position === 0,
+      },
+      "q0",
+    ],
+    [
+      "Email/get",
+      {
+        accountId: account.id,
+        "#ids": { resultOf: "q0", name: "Email/query", path: "/ids" },
+        properties: LIST_EMAIL_PROPERTIES,
+      },
+      "g0",
+    ],
+    [
+      "Thread/get",
+      {
+        accountId: account.id,
+        "#ids": { resultOf: "g0", name: "Email/get", path: "/list/*/threadId" },
+      },
+      "t0",
+    ],
+  ]);
+
+  const queryResp = res.methodResponses.find(
+    ([name, , callId]) => name === "Email/query" && callId === "q0",
+  );
+  const getResp = res.methodResponses.find(
+    ([name, , callId]) => name === "Email/get" && callId === "g0",
+  );
+  const threadResp = res.methodResponses.find(
+    ([name, , callId]) => name === "Thread/get" && callId === "t0",
+  );
+
+  const threadCounts = new Map<string, number>();
+  const rawThreads = threadResp?.[1]?.["list"];
+  if (Array.isArray(rawThreads)) {
+    for (const rawThread of rawThreads) {
+      const parsed = parseThread(rawThread);
+      if (parsed) {
+        threadCounts.set(parsed.id, parsed.emailIds.length);
+      }
+    }
+  }
+
+  const rawEmails = getResp?.[1]?.["list"];
+  const emails = Array.isArray(rawEmails) ? rawEmails.filter(isJmapEmail) : [];
+  const items: ThreadListItemData[] = emails.map((email) => ({
+    accountId: account.id,
+    accountAddress: account.address,
+    accountDisplayName: account.displayName,
+    email,
+    threadMessageCount: threadCounts.get(email.threadId) ?? 1,
+  }));
+
+  const totalRaw = queryResp?.[1]?.["total"];
+  const total = typeof totalRaw === "number" ? totalRaw : null;
+  const queryState =
+    typeof queryResp?.[1]?.["queryState"] === "string" ? queryResp[1]["queryState"] : "";
+
+  return { items, total, queryState, position };
+}
+
+/**
+ * Fetches mailboxes & top inbox threads for ALL accounts in a SINGLE JMAP batch request.
+ */
+export async function queryAllAccountsMail(
+  accounts: MailAccount[],
+  mailboxesByAccount: Record<string, JMAPMailbox[]>,
+  filter: EmailQueryFilter,
+  limitPerAccount = 40,
+): Promise<ThreadListItemData[]> {
+  if (accounts.length === 0) return [];
+
+  const calls: JMAPInvocation[] = [];
+  const activeAccounts: MailAccount[] = [];
+
+  for (const account of accounts) {
+    const mailboxes = mailboxesByAccount[account.id] ?? [];
+    const inbox = mailboxes.find((mb) => mb.role === "inbox");
+    const effectiveFilter: EmailQueryFilter = inbox
+      ? { ...filter, inMailbox: inbox.id }
+      : { ...filter };
+
+    const idx = activeAccounts.length;
+    activeAccounts.push(account);
+    calls.push(
+      [
+        "Email/query",
+        {
+          accountId: account.id,
+          filter: effectiveFilter,
+          sort: [{ property: "receivedAt", isAscending: false }],
+          collapseThreads: true,
+          position: 0,
+          limit: limitPerAccount,
+        },
+        `q${idx}`,
+      ],
+      [
+        "Email/get",
+        {
+          accountId: account.id,
+          "#ids": { resultOf: `q${idx}`, name: "Email/query", path: "/ids" },
+          properties: LIST_EMAIL_PROPERTIES,
+        },
+        `g${idx}`,
+      ],
+      [
+        "Thread/get",
+        {
+          accountId: account.id,
+          "#ids": { resultOf: `g${idx}`, name: "Email/get", path: "/list/*/threadId" },
+        },
+        `t${idx}`,
+      ],
+    );
+  }
+
+  if (calls.length === 0) return [];
+  const res = await callJmap(calls);
+
+  const merged: ThreadListItemData[] = [];
+  for (let idx = 0; idx < activeAccounts.length; idx += 1) {
+    const account = activeAccounts[idx];
+    if (!account) continue;
+
+    const getResp = res.methodResponses.find(
+      ([name, , callId]) => name === "Email/get" && callId === `g${idx}`,
+    );
+    const threadResp = res.methodResponses.find(
+      ([name, , callId]) => name === "Thread/get" && callId === `t${idx}`,
+    );
+
+    const threadCounts = new Map<string, number>();
+    const rawThreads = threadResp?.[1]?.["list"];
+    if (Array.isArray(rawThreads)) {
+      for (const rawThread of rawThreads) {
+        const parsed = parseThread(rawThread);
+        if (parsed) threadCounts.set(parsed.id, parsed.emailIds.length);
+      }
+    }
+
+    const rawEmails = getResp?.[1]?.["list"];
+    const emails = Array.isArray(rawEmails) ? rawEmails.filter(isJmapEmail) : [];
+    for (const email of emails) {
+      merged.push({
+        accountId: account.id,
+        accountAddress: account.address,
+        accountDisplayName: account.displayName,
+        email,
+        threadMessageCount: threadCounts.get(email.threadId) ?? 1,
+      });
+    }
+  }
+
+  merged.sort((a, b) => Date.parse(b.email.receivedAt) - Date.parse(a.email.receivedAt));
+  return merged;
+}
+
+/**
+ * Fetches all mailboxes for multiple accounts in a single batch JMAP call.
+ */
+export async function listAllMailboxes(
+  accountIds: string[],
+): Promise<Record<string, JMAPMailbox[]>> {
+  if (accountIds.length === 0) return {};
+  const calls: JMAPInvocation[] = accountIds.map((accountId, idx) => [
+    "Mailbox/get",
+    { accountId, ids: null },
+    `m${idx}`,
+  ]);
+  const res = await callJmap(calls);
+  const result: Record<string, JMAPMailbox[]> = {};
+  for (let idx = 0; idx < accountIds.length; idx += 1) {
+    const accountId = accountIds[idx];
+    if (!accountId) continue;
+    const resp = res.methodResponses.find(
+      ([name, , callId]) => name === "Mailbox/get" && callId === `m${idx}`,
+    );
+    const list = resp?.[1]?.["list"];
+    result[accountId] = Array.isArray(list) ? list.map(parseMailbox) : [];
+  }
+  return result;
 }
 
 export async function queryEmails(
@@ -241,49 +468,44 @@ export async function queryEmails(
   limit = 50,
   position = 0,
 ): Promise<JMAPEmail[]> {
+  const res = await queryThreadsWithEmails(
+    { id: accountId, address: "", displayName: "" },
+    filter,
+    limit,
+    position,
+  );
+  return res.items.map((item) => item.email);
+}
+
+/**
+ * Single round-trip fetch of Thread/get -> Email/get with full bodies.
+ */
+export async function getThreadMessagesFull(
+  accountId: string,
+  threadId: string,
+): Promise<JMAPEmail[]> {
   const res = await callJmap([
-    [
-      "Email/query",
-      {
-        accountId,
-        filter,
-        sort: [{ property: "receivedAt", isAscending: false }],
-        collapseThreads: true,
-        position,
-        limit,
-      },
-      "q0",
-    ],
+    ["Thread/get", { accountId, ids: [threadId] }, "t0"],
     [
       "Email/get",
       {
         accountId,
-        "#ids": { resultOf: "q0", name: "Email/query", path: "/ids" },
-        properties: [
-          "id",
-          "blobId",
-          "threadId",
-          "mailboxIds",
-          "keywords",
-          "size",
-          "receivedAt",
-          "sentAt",
-          "from",
-          "to",
-          "cc",
-          "subject",
-          "preview",
-          "hasAttachment",
-        ],
+        "#ids": { resultOf: "t0", name: "Thread/get", path: "/list/*/emailIds" },
+        fetchTextBodyValues: true,
+        fetchHTMLBodyValues: true,
       },
-      "g0",
+      "e0",
     ],
   ]);
+
   const getResp = res.methodResponses.find(
-    ([name, , callId]) => name === "Email/get" && callId === "g0",
+    ([name, , callId]) => name === "Email/get" && callId === "e0",
   );
   const list = getResp?.[1]?.["list"];
-  return Array.isArray(list) ? list.filter(isJmapEmail) : [];
+  if (!Array.isArray(list)) return [];
+  const emails = list.filter(isJmapEmail);
+  emails.sort((a, b) => Date.parse(a.receivedAt) - Date.parse(b.receivedAt));
+  return emails;
 }
 
 export async function getEmailDetail(
@@ -309,49 +531,20 @@ export async function getEmailDetail(
   return isJmapEmail(list[0]) ? list[0] : null;
 }
 
-export async function getThreadMessages(accountId: string, threadId: string): Promise<JMAPEmail[]> {
-  const threadResponse = await callJmap([["Thread/get", { accountId, ids: [threadId] }, "t0"]]);
-  const threads = threadResponse.methodResponses.find(
-    ([name, , callId]) => name === "Thread/get" && callId === "t0",
-  )?.[1]["list"];
-  const thread = Array.isArray(threads) ? threads[0] : undefined;
-  const allIds =
-    isRecord(thread) && Array.isArray(thread.emailIds)
-      ? thread.emailIds.filter((id): id is string => typeof id === "string")
-      : [];
-  const ids = allIds.slice(-50);
-  if (ids.length === 0) return [];
-
-  const response = await callJmap([
-    [
-      "Email/get",
-      {
-        accountId,
-        ids,
-        properties: [
-          "id",
-          "blobId",
-          "threadId",
-          "mailboxIds",
-          "keywords",
-          "size",
-          "receivedAt",
-          "sentAt",
-          "from",
-          "to",
-          "cc",
-          "subject",
-          "preview",
-          "hasAttachment",
-        ],
-      },
-      "e0",
-    ],
-  ]);
-  const messages = response.methodResponses.find(
-    ([name, , callId]) => name === "Email/get" && callId === "e0",
-  )?.[1]["list"];
-  return Array.isArray(messages) ? messages.filter(isJmapEmail) : [];
+export async function getEmailChanges(
+  accountId: string,
+  sinceState: string,
+): Promise<JMAPChangesResult> {
+  const res = await callJmap([["Email/changes", { accountId, sinceState }, "c0"]]);
+  const args = expectRecord(res.methodResponses[0]?.[1], "Email/changes");
+  return {
+    oldState: expectString(args.oldState, "oldState"),
+    newState: expectString(args.newState, "newState"),
+    hasMoreChanges: Boolean(args.hasMoreChanges),
+    created: Array.isArray(args.created) ? args.created.map(String) : [],
+    updated: Array.isArray(args.updated) ? args.updated.map(String) : [],
+    destroyed: Array.isArray(args.destroyed) ? args.destroyed.map(String) : [],
+  };
 }
 
 export async function updateEmailKeywords(
@@ -366,29 +559,12 @@ export async function updateEmailKeywords(
   await callJmap([["Email/set", { accountId, update: { [emailId]: patch } }, "u0"]]);
 }
 
-export async function moveEmailToMailbox(
-  accountId: string,
-  emailId: string,
-  mailboxId: string,
-): Promise<void> {
-  await callJmap([
-    [
-      "Email/set",
-      { accountId, update: { [emailId]: { mailboxIds: { [mailboxId]: true } } } },
-      "mv0",
-    ],
-  ]);
-}
-
-export async function destroyEmail(accountId: string, emailId: string): Promise<void> {
-  await callJmap([["Email/set", { accountId, destroy: [emailId] }, "d0"]]);
-}
-
 export async function updateEmailsKeywords(
   accountId: string,
   emailIds: string[],
   keywordsPatch: Record<string, boolean>,
 ): Promise<void> {
+  if (emailIds.length === 0) return;
   const patch: Record<string, boolean> = {};
   for (const [keyword, enabled] of Object.entries(keywordsPatch)) {
     patch[`keywords/${keyword}`] = enabled;
@@ -402,12 +578,14 @@ export async function moveEmailsToMailbox(
   emailIds: string[],
   mailboxId: string,
 ): Promise<void> {
+  if (emailIds.length === 0) return;
   const mailboxIds = { [mailboxId]: true };
   const update = Object.fromEntries(emailIds.map((id) => [id, { mailboxIds }]));
   await callJmap([["Email/set", { accountId, update }, "m-bulk"]]);
 }
 
 export async function destroyEmails(accountId: string, emailIds: string[]): Promise<void> {
+  if (emailIds.length === 0) return;
   await callJmap([["Email/set", { accountId, destroy: emailIds }, "d-bulk"]]);
 }
 
@@ -432,6 +610,13 @@ export async function uploadBlob(
   };
 }
 
+export interface ComposerAttachment {
+  blobId: string;
+  name: string;
+  type: string;
+  size: number;
+}
+
 export async function sendEmail(params: {
   accountId: string;
   fromAddress: string;
@@ -441,32 +626,42 @@ export async function sendEmail(params: {
   bcc?: string[];
   subject: string;
   textBody: string;
+  htmlBody?: string;
+  inReplyTo?: string[];
+  references?: string[];
   draftMailboxId: string;
   sentMailboxId: string;
-  attachments?: Array<{ blobId: string; name: string; type: string; size: number }>;
+  previousDraftId?: string;
+  attachments?: ComposerAttachment[];
 }): Promise<void> {
-  const result = await callJmap([
-    [
-      "Email/set",
-      {
-        accountId: params.accountId,
-        create: {
-          draft1: {
-            mailboxIds: { [params.draftMailboxId]: true },
-            keywords: { $draft: true, $seen: true },
-            from: [{ name: params.fromName || undefined, email: params.fromAddress }],
-            to: params.to.map((email) => ({ email })),
-            cc: (params.cc ?? []).map((email) => ({ email })),
-            bcc: (params.bcc ?? []).map((email) => ({ email })),
-            subject: params.subject,
-            textBody: [{ partId: "body", type: "text/plain" }],
-            bodyValues: { body: { value: params.textBody } },
-            attachments: params.attachments ?? [],
-          },
-        },
-      },
-      "c0",
-    ],
+  const bodyValues: Record<string, { value: string }> = {
+    textPart: { value: params.textBody },
+  };
+  const emailObj: Record<string, unknown> = {
+    mailboxIds: { [params.draftMailboxId]: true },
+    keywords: { $draft: true, $seen: true },
+    from: [{ name: params.fromName || undefined, email: params.fromAddress }],
+    to: params.to.map((email) => ({ email })),
+    cc: (params.cc ?? []).map((email) => ({ email })),
+    bcc: (params.bcc ?? []).map((email) => ({ email })),
+    subject: params.subject,
+    textBody: [{ partId: "textPart", type: "text/plain" }],
+    bodyValues,
+    attachments: params.attachments ?? [],
+  };
+  if (params.htmlBody) {
+    bodyValues["htmlPart"] = { value: params.htmlBody };
+    emailObj["htmlBody"] = [{ partId: "htmlPart", type: "text/html" }];
+  }
+  if (params.inReplyTo && params.inReplyTo.length > 0) {
+    emailObj["inReplyTo"] = params.inReplyTo;
+  }
+  if (params.references && params.references.length > 0) {
+    emailObj["references"] = params.references;
+  }
+
+  const calls: JMAPInvocation[] = [
+    ["Email/set", { accountId: params.accountId, create: { draft1: emailObj } }, "c0"],
     [
       "EmailSubmission/set",
       {
@@ -487,7 +682,17 @@ export async function sendEmail(params: {
       },
       "s0",
     ],
-  ]);
+  ];
+
+  if (params.previousDraftId) {
+    calls.push([
+      "Email/set",
+      { accountId: params.accountId, destroy: [params.previousDraftId] },
+      "discard-draft",
+    ]);
+  }
+
+  const result = await callJmap(calls);
   const submission = result.methodResponses.find((item) => item[2] === "s0");
   if (
     submission?.[0] !== "EmailSubmission/set" ||
@@ -528,32 +733,33 @@ export async function saveDraft(params: {
   bcc?: string[];
   subject: string;
   textBody: string;
+  htmlBody?: string;
   draftMailboxId: string;
   previousDraftId?: string;
-  attachments?: Array<{ blobId: string; name: string; type: string; size: number }>;
+  attachments?: ComposerAttachment[];
 }): Promise<string | null> {
+  const bodyValues: Record<string, { value: string }> = {
+    textPart: { value: params.textBody },
+  };
+  const emailObj: Record<string, unknown> = {
+    mailboxIds: { [params.draftMailboxId]: true },
+    keywords: { $draft: true, $seen: true },
+    from: [{ name: params.fromName || undefined, email: params.fromAddress }],
+    to: params.to.map((email) => ({ email })),
+    cc: (params.cc ?? []).map((email) => ({ email })),
+    bcc: (params.bcc ?? []).map((email) => ({ email })),
+    subject: params.subject,
+    textBody: [{ partId: "textPart", type: "text/plain" }],
+    bodyValues,
+    attachments: params.attachments ?? [],
+  };
+  if (params.htmlBody) {
+    bodyValues["htmlPart"] = { value: params.htmlBody };
+    emailObj["htmlBody"] = [{ partId: "htmlPart", type: "text/html" }];
+  }
+
   const res = await callJmap([
-    [
-      "Email/set",
-      {
-        accountId: params.accountId,
-        create: {
-          d1: {
-            mailboxIds: { [params.draftMailboxId]: true },
-            keywords: { $draft: true, $seen: true },
-            from: [{ name: params.fromName || undefined, email: params.fromAddress }],
-            to: params.to.map((email) => ({ email })),
-            cc: (params.cc ?? []).map((email) => ({ email })),
-            bcc: (params.bcc ?? []).map((email) => ({ email })),
-            subject: params.subject,
-            textBody: [{ partId: "body", type: "text/plain" }],
-            bodyValues: { body: { value: params.textBody } },
-            attachments: params.attachments ?? [],
-          },
-        },
-      },
-      "d0",
-    ],
+    ["Email/set", { accountId: params.accountId, create: { d1: emailObj } }, "d0"],
   ]);
   const response = res.methodResponses[0];
   if (response?.[0] !== "Email/set" || !res.createdIds?.["d1"]) {

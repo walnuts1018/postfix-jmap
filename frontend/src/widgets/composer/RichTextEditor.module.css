@@ -1,0 +1,73 @@
+.editorWrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  border-radius: var(--m3e-sys-shape-corner-medium);
+  border: 1px solid var(--m3e-sys-color-outline-variant);
+  background: var(--m3e-sys-color-surface-container-lowest);
+  overflow: hidden;
+}
+
+.content {
+  flex: 1 1 auto;
+  min-height: 160px;
+  overflow-y: auto;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--m3e-sys-color-on-surface);
+}
+
+.content :global(.ProseMirror) {
+  outline: none;
+  min-height: 136px;
+}
+
+.content :global(.ProseMirror p) {
+  margin: 0 0 8px;
+}
+
+.content :global(.ProseMirror blockquote) {
+  margin: 8px 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--m3e-sys-color-outline-variant);
+  color: var(--m3e-sys-color-on-surface-variant);
+}
+
+.content :global(.ProseMirror a) {
+  color: var(--m3e-sys-color-primary);
+}
+
+.content :global(.ProseMirror p.is-editor-empty:first-child::before) {
+  content: attr(data-placeholder);
+  float: left;
+  color: var(--m3e-sys-color-on-surface-variant);
+  pointer-events: none;
+  height: 0;
+}
+
+.plainTextarea {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 160px;
+  border: none;
+  outline: none;
+  resize: none;
+  padding: 12px 14px;
+  font-family: var(--walnuts-font-sans);
+  font-size: 14px;
+  line-height: 1.6;
+  background: var(--m3e-sys-color-surface-container-lowest);
+  color: var(--m3e-sys-color-on-surface);
+}
+
+.toolbar {
+  border-top: 1px solid var(--m3e-sys-color-outline-variant);
+  background: var(--m3e-sys-color-surface-container-low);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  overflow-x: auto;
+}

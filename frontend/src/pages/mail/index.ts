@@ -1,1 +1,5 @@
-export { MailPage } from "./ui/MailPage.tsx";
+export {
+  MailWorkspacePage,
+  type MailWorkspacePageProps,
+  type MailViewMode,
+} from "./MailWorkspacePage.tsx";

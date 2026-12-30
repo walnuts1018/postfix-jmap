@@ -1,0 +1,12 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 280px;
+}
+
+.error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--m3e-sys-color-error);
+}

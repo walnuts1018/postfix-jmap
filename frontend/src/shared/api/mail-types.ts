@@ -65,6 +65,11 @@ export interface JMAPEmail {
   bodyValues: Record<string, { value: string; isEncodingProblem: boolean; isTruncated: boolean }>;
 }
 
+export interface JMAPThread {
+  id: string;
+  emailIds: string[];
+}
+
 export interface JMAPSession {
   accounts: Record<
     string,
@@ -82,3 +87,46 @@ export interface JMAPSession {
   eventSourceUrl: string;
   state: string;
 }
+
+export interface EmailQueryFilter {
+  inMailbox?: string;
+  inMailboxOtherThan?: string[];
+  text?: string;
+  subject?: string;
+  body?: string;
+  from?: string;
+  to?: string;
+  hasKeyword?: string;
+  notKeyword?: string;
+  hasAttachment?: boolean;
+  after?: string;
+  before?: string;
+}
+
+export interface ThreadListItemData {
+  accountId: string;
+  accountAddress: string;
+  accountDisplayName: string;
+  email: JMAPEmail;
+  threadMessageCount: number;
+}
+
+export interface ThreadQueryResult {
+  items: ThreadListItemData[];
+  total: number | null;
+  queryState: string;
+  position: number;
+}
+
+export interface JMAPChangesResult {
+  oldState: string;
+  newState: string;
+  hasMoreChanges: boolean;
+  created: string[];
+  updated: string[];
+  destroyed: string[];
+}
+
+export type ThemeMode = "system" | "light" | "dark";
+export type DensityMode = "comfortable" | "compact";
+export type SwipeAction = "archive" | "trash" | "toggleRead" | "toggleStar" | "none";

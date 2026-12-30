@@ -1,0 +1,104 @@
+.card {
+  padding: 20px;
+  border-radius: var(--m3e-sys-shape-corner-extra-large);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.sectionDesc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--m3e-sys-color-on-surface-variant);
+}
+
+.accountHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.accountMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.accountAddress {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--m3e-sys-color-on-surface);
+}
+
+.accountRole {
+  font-size: 12px;
+  color: var(--m3e-sys-color-on-surface-variant);
+}
+
+.editRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.nameField {
+  flex: 1 1 220px;
+}
+
+.quotaText {
+  font-size: 12px;
+  color: var(--m3e-sys-color-on-surface-variant);
+}
+
+.rowBetween {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.shortcutRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--m3e-sys-color-outline-variant);
+}
+
+.shortcutRow:last-child {
+  border-bottom: none;
+}
+
+.kbd {
+  font-family: var(--walnuts-font-mono);
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: var(--m3e-sys-shape-corner-small);
+  background: var(--m3e-sys-color-surface-container-highest);
+  color: var(--m3e-sys-color-on-surface);
+}
+
+.errorText {
+  margin: 0;
+  font-size: 13px;
+  color: var(--m3e-sys-color-error);
+}

@@ -64,7 +64,62 @@ const EMAIL_ALLOWED_TAGS = [
 const EMAIL_ALLOWED_ATTR = ["alt", "colspan", "height", "href", "rowspan", "src", "title", "width"];
 
 /**
- * Sanitizes untrusted HTML email content, resolves cid: inline images to safe JMAP download URLs,
+ * Sanitizes outgoing HTML produced by the Tiptap rich text composer.
+ */
+export function sanitizeComposerHtml(rawHtml: string): string {
+  return DOMPurify.sanitize(rawHtml, {
+    ALLOWED_TAGS: [
+      "a",
+      "b",
+      "blockquote",
+      "br",
+      "code",
+      "del",
+      "div",
+      "em",
+      "h1",
+      "h2",
+      "h3",
+      "hr",
+      "i",
+      "li",
+      "ol",
+      "p",
+      "pre",
+      "s",
+      "strong",
+      "u",
+      "ul",
+    ],
+    ALLOWED_ATTR: ["href", "target", "rel"],
+    ALLOW_ARIA_ATTR: false,
+    ALLOW_DATA_ATTR: false,
+    FORBID_TAGS: ["script", "style", "iframe", "object", "embed", "form", "base"],
+  });
+}
+
+/**
+ * Extracts readable plain text from sanitized HTML for multipart/alternative fallback.
+ */
+export function htmlToPlainText(html: string): string {
+  if (typeof DOMParser === "undefined") {
+    return html
+      .replaceAll(/<[^>]+>/g, " ")
+      .replaceAll(/\s+/g, " ")
+      .trim();
+  }
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  for (const br of doc.querySelectorAll("br")) {
+    br.replaceWith("\n");
+  }
+  for (const block of doc.querySelectorAll("p, div, li, blockquote, pre, h1, h2, h3, hr")) {
+    block.append("\n");
+  }
+  return (doc.body.textContent ?? "").replaceAll(/\n{3,}/g, "\n\n").trim();
+}
+
+/**
+ * Sanitizes untrusted HTML email content, resolves cid: inline images to safe data URLs,
  * and blocks remote tracking images unless explicitly enabled.
  */
 export function sanitizeEmailHtml(
@@ -79,7 +134,7 @@ export function sanitizeEmailHtml(
     ALLOW_ARIA_ATTR: false,
     ALLOW_DATA_ATTR: false,
     KEEP_CONTENT: false,
-    FORBID_TAGS: ["script", "style", "iframe", "object", "embed", "form"],
+    FORBID_TAGS: ["script", "style", "iframe", "object", "embed", "form", "base"],
   });
 
   if (typeof DOMParser === "undefined") {
@@ -126,12 +181,26 @@ export function sanitizeEmailHtml(
   };
 }
 
+export interface BuildSrcDocOptions {
+  allowExternalImages?: boolean;
+  locale?: string;
+  darkMode?: boolean;
+}
+
 export function buildSandboxedSrcDoc(
   sanitizedBodyHtml: string,
   allowExternalImages = false,
   locale: string = DEFAULT_LOCALE,
+  darkMode = false,
 ): string {
   const documentLocale: LocaleCode = resolveLocale(locale) ?? DEFAULT_LOCALE;
+  const textColor = darkMode ? "#e3e2e6" : "#1a1c1e";
+  const bgColor = darkMode ? "#1b1b1f" : "#ffffff";
+  const mutedColor = darkMode ? "#c4c6d0" : "#44474e";
+  const borderColor = darkMode ? "#44474e" : "#e0e2ec";
+  const codeBg = darkMode ? "#2b2c31" : "#f2f4f8";
+  const linkColor = darkMode ? "#a8c7fa" : "#0b57d0";
+
   return `<!doctype html>
 <html lang="${documentLocale}">
 <head>
@@ -141,22 +210,22 @@ export function buildSandboxedSrcDoc(
 <style>
   html, body {
     margin: 0;
-    padding: 20px 24px 32px;
-    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+    padding: 16px 20px 28px;
+    font-family: "Google Sans Flex", "Noto Sans JP", ui-sans-serif, system-ui, -apple-system, sans-serif;
     font-size: 14px;
     line-height: 1.65;
-    color: #111827;
-    background: #ffffff;
+    color: ${textColor};
+    background: ${bgColor};
     overflow-wrap: break-word;
     -webkit-font-smoothing: antialiased;
   }
-  img { max-width: 100%; height: auto; }
-  pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
-  pre { overflow-x: auto; padding: 12px 14px; background: #f3f5f8; border: 1px solid #e2e8f0; border-radius: 6px; }
-  blockquote { margin: 10px 0; padding-left: 12px; border-left: 2px solid #cbd5e1; color: #475569; }
+  img { max-width: 100%; height: auto; border-radius: 8px; }
+  pre, code { font-family: "Google Sans Code", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  pre { overflow-x: auto; padding: 12px 14px; background: ${codeBg}; border: 1px solid ${borderColor}; border-radius: 10px; }
+  blockquote { margin: 10px 0; padding-left: 14px; border-left: 3px solid ${borderColor}; color: ${mutedColor}; }
   table { border-collapse: collapse; max-width: 100%; }
-  a { color: #2563eb; text-underline-offset: 2px; }
-  hr { border: 0; border-top: 1px solid #e2e8f0; margin: 16px 0; }
+  a { color: ${linkColor}; text-underline-offset: 2px; }
+  hr { border: 0; border-top: 1px solid ${borderColor}; margin: 16px 0; }
 </style>
 </head>
 <body>${sanitizedBodyHtml}</body>

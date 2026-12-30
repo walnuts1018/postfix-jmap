@@ -28,19 +28,17 @@ self.addEventListener("push", (event) => {
 
       const accountId = typeof data.accountId === "string" ? data.accountId : "";
       const mailboxId = typeof data.mailboxId === "string" ? data.mailboxId : "";
+      const threadId = typeof data.threadId === "string" ? data.threadId : "";
       const emailId = typeof data.emailId === "string" ? data.emailId : "";
       const sender = typeof data.sender === "string" && data.sender ? data.sender : "walnuts-mail";
       const subject =
         typeof data.subject === "string" && data.subject ? data.subject : "(No subject)";
 
+      const targetId = threadId || emailId;
       const url =
-        "/?account=" +
-        encodeURIComponent(accountId) +
-        "&mailbox=" +
-        encodeURIComponent(mailboxId) +
-        "&email=" +
-        encodeURIComponent(emailId) +
-        "&panel=detail";
+        accountId && mailboxId && targetId
+          ? `/mail/${encodeURIComponent(accountId)}/${encodeURIComponent(mailboxId)}/${encodeURIComponent(targetId)}`
+          : "/mail/all/inbox";
 
       await self.registration.showNotification(sender, {
         body: subject,
@@ -58,7 +56,7 @@ self.addEventListener("notificationclick", (event) => {
   const targetUrl =
     event.notification.data && typeof event.notification.data.url === "string"
       ? event.notification.data.url
-      : "/";
+      : "/mail/all/inbox";
 
   event.waitUntil(
     (async () => {

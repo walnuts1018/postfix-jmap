@@ -1,14 +1,20 @@
 {
   "plugins": ["stylelint-browser-compat"],
   "extends": ["stylelint-config-standard"],
+  "ignoreFiles": ["src/shared/styles/theme.css", "src/shared/styles/icons.css"],
   "rules": {
     "plugin/browser-compat": [
       true,
       {
         "allow": {
           "features": [
+            "properties.cursor.pointer",
             "properties.overscroll-behavior",
+            "properties.resize",
+            "properties.resize.none",
+            "properties.resize.vertical",
             "properties.scrollbar-color",
+            "properties.scrollbar-width",
             "selectors.-moz-range-progress",
             "selectors.-moz-range-thumb",
             "selectors.-moz-range-track",
@@ -23,17 +29,7 @@
     "at-rule-no-unknown": [
       true,
       {
-        "ignoreAtRules": [
-          "theme",
-          "tailwind",
-          "utility",
-          "variant",
-          "plugin",
-          "custom-variant",
-          "layer",
-          "apply",
-          "config"
-        ]
+        "ignoreAtRules": ["layer"]
       }
     ],
     "no-descending-specificity": null,
@@ -51,10 +47,22 @@
         "ignoreKeywords": ["Georgia", "serif", "Times New Roman"]
       }
     ],
-    "custom-property-pattern": [
-      "^([a-z][a-z0-9]*)(-[a-z0-9]+)*(-\\*)?$",
+    "selector-class-pattern": [
+      "^[a-zA-Z][a-zA-Z0-9_-]*$",
       {
-        "message": "Expected custom property name to be kebab-case"
+        "message": "Expected class selector to be camelCase, PascalCase (ProseMirror), or kebab-case"
+      }
+    ],
+    "custom-property-pattern": [
+      "^(m3e|walnuts|[a-z][a-z0-9]*)(-[a-z0-9]+)*(-\\*)?$",
+      {
+        "message": "Expected custom property name to be kebab-case or --m3e-* / --walnuts-*"
+      }
+    ],
+    "selector-pseudo-class-no-unknown": [
+      true,
+      {
+        "ignorePseudoClasses": ["global", "local"]
       }
     ]
   }
