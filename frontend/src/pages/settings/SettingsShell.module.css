@@ -1,18 +1,59 @@
-.shell {
-  min-height: 100vh;
-  min-height: 100dvh;
+.paneWrap {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--m3e-sys-color-surface);
+}
+
+@media (width >= 840px) {
+  .paneWrap {
+    padding: 8px 12px 12px 0;
+  }
+}
+
+.pane {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--mail-pane-bg);
   color: var(--m3e-sys-color-on-surface);
+  overflow: hidden;
+}
+
+@media (width >= 840px) {
+  .pane {
+    border-radius: 20px;
+  }
+}
+
+.appBarWrap {
+  flex: 0 0 auto;
+  --m3e-comp-app-bar-container-color: transparent;
+}
+
+.appBarWrap :global(.m3e-top-app-bar) {
+  border-bottom: none;
+}
+
+.scrollArea {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--m3e-sys-color-outline-variant) transparent;
 }
 
 .main {
-  flex: 1 1 auto;
   width: 100%;
   max-width: 920px;
   margin: 0 auto;
-  padding: 0 16px 48px;
+  padding: 0 16px calc(88px + env(safe-area-inset-bottom, 0px));
 }
 
 .tabs {
