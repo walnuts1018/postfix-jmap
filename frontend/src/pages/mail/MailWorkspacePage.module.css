@@ -5,6 +5,12 @@
   width: 100%;
 }
 
+@media (width >= 840px) {
+  .scaffold {
+    padding: 8px 12px 12px 0;
+  }
+}
+
 .emptyPane {
   display: flex;
   align-items: center;

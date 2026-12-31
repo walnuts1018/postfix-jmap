@@ -1,32 +1,30 @@
 package jmap
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
-func TestResolveResultReferences(t *testing.T) {
-	t.Parallel()
+func TestEvalResultReferenceFlattensArrayProjection(t *testing.T) {
 	prior := []Invocation{
 		{
-			Name:   "Email/query",
-			CallID: "q0",
+			Name:   "Thread/get",
+			CallID: "t0",
 			Args: map[string]any{
-				"ids": []any{"id-1", "id-2"},
+				"list": []any{
+					map[string]any{"id": "T1", "emailIds": []any{"E1", "E2"}},
+					map[string]any{"id": "T2", "emailIds": []any{"E3"}},
+				},
 			},
 		},
 	}
-	args := map[string]any{
-		"accountId": "acct-1",
-		"#ids": map[string]any{
-			"resultOf": "q0",
-			"name":     "Email/query",
-			"path":     "/ids",
-		},
-	}
-	resolved, err := resolveResultReferences(args, prior)
+
+	got, err := evalResultReference(prior, "t0", "Thread/get", "/list/*/emailIds")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	ids, ok := resolved["ids"].([]any)
-	if !ok || len(ids) != 2 || ids[0] != "id-1" || ids[1] != "id-2" {
-		t.Fatalf("unexpected resolved ids: %#v", resolved["ids"])
+	want := []any{"E1", "E2", "E3"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %#v, want %#v", got, want)
 	}
 }

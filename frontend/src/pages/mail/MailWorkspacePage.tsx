@@ -84,7 +84,7 @@ export function MailWorkspacePage({
   const [activeFilters, setActiveFilters] = useState<Set<QuickFilter>>(() =>
     initialFilter ? new Set([initialFilter]) : new Set(),
   );
-  const [focusedIndex, setFocusedIndex] = useState(0);
+  const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerSessionId, setComposerSessionId] = useState(0);
   const [composerInitial, setComposerInitial] = useState<ComposerInitialState | null>(null);
@@ -189,7 +189,8 @@ export function MailWorkspacePage({
     () => listQuery.data?.pages.flatMap((page) => page.items) ?? [],
     [listQuery.data],
   );
-  const clampedFocusedIndex = items.length === 0 ? 0 : Math.min(focusedIndex, items.length - 1);
+  const clampedFocusedIndex =
+    focusedIndex === null || items.length === 0 ? null : Math.min(focusedIndex, items.length - 1);
   const hasMore = listQuery.hasNextPage;
 
   const currentMailbox = useMemo(() => {
@@ -223,6 +224,7 @@ export function MailWorkspacePage({
 
   const handleOpenThread = useCallback(
     (item: ThreadListItemData) => {
+      setFocusedIndex(null);
       if (mode === "all-inbox") {
         void navigate({
           to: "/mail/all/inbox/$accountId/$threadId",
@@ -324,6 +326,7 @@ export function MailWorkspacePage({
 
   const handleSwipeAction = useCallback(
     (item: ThreadListItemData, action: SwipeAction) => {
+      setFocusedIndex(null);
       const grouped = new Map([[item.accountId, item.threadEmailIds]]);
       const isCurrentThread =
         item.accountId === detailAccountId && item.email.threadId === threadId;
@@ -420,10 +423,14 @@ export function MailWorkspacePage({
 
   useMailKeyboardShortcuts({
     enabled: shortcutsEnabled && !composerOpen && !shortcutsOpen,
-    onNext: () => setFocusedIndex((i) => Math.min(Math.max(0, items.length - 1), i + 1)),
-    onPrev: () => setFocusedIndex((i) => Math.max(0, i - 1)),
+    onNext: () =>
+      setFocusedIndex((i) =>
+        items.length === 0 ? null : Math.min(items.length - 1, i === null ? 0 : i + 1),
+      ),
+    onPrev: () =>
+      setFocusedIndex((i) => (items.length === 0 ? null : Math.max(0, i === null ? 0 : i - 1))),
     onOpen: () => {
-      const target = items[clampedFocusedIndex];
+      const target = clampedFocusedIndex !== null ? items[clampedFocusedIndex] : undefined;
       if (target) handleOpenThread(target);
     },
     onBack: () => {
@@ -431,7 +438,7 @@ export function MailWorkspacePage({
       else if (threadId) handleBackToList();
     },
     onToggleSelect: () => {
-      const target = items[clampedFocusedIndex];
+      const target = clampedFocusedIndex !== null ? items[clampedFocusedIndex] : undefined;
       if (target) selection.toggle(target.accountId, target.email.threadId, target.threadEmailIds);
     },
     onCompose: () => openComposer({ accountId: detailAccountId }),
@@ -456,7 +463,7 @@ export function MailWorkspacePage({
           handleBackToList,
         );
       } else {
-        const target = items[clampedFocusedIndex];
+        const target = clampedFocusedIndex !== null ? items[clampedFocusedIndex] : undefined;
         if (target) actions.archiveEmails(new Map([[target.accountId, target.threadEmailIds]]));
       }
     },
@@ -469,12 +476,12 @@ export function MailWorkspacePage({
           handleBackToList,
         );
       } else {
-        const target = items[clampedFocusedIndex];
+        const target = clampedFocusedIndex !== null ? items[clampedFocusedIndex] : undefined;
         if (target) removeEmails(new Map([[target.accountId, target.threadEmailIds]]));
       }
     },
     onToggleStar: () => {
-      const target = items[clampedFocusedIndex];
+      const target = clampedFocusedIndex !== null ? items[clampedFocusedIndex] : undefined;
       if (target) {
         void actions.setKeywords(target.accountId, [target.email.id], {
           $flagged: !target.email.keywords["$flagged"],
@@ -608,9 +615,10 @@ export function MailWorkspacePage({
                 void listQuery.fetchNextPage();
               }}
               onOpenThread={handleOpenThread}
-              onToggleSelect={(item) =>
-                selection.toggle(item.accountId, item.email.threadId, item.threadEmailIds)
-              }
+              onToggleSelect={(item) => {
+                setFocusedIndex(null);
+                selection.toggle(item.accountId, item.email.threadId, item.threadEmailIds);
+              }}
               onSelectAll={() =>
                 selection.selectAll(
                   items.map((i) => ({
@@ -663,6 +671,7 @@ export function MailWorkspacePage({
               isError={Boolean(threadId) && detailQuery.isError}
               isDarkTheme={isDark}
               isTrashFolder={isTrashFolder}
+              hasSelectedThread={Boolean(threadId)}
               showBackButton={isSinglePane}
               onBack={handleBackToList}
               onArchive={(ids) =>

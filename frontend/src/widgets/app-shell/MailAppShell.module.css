@@ -18,8 +18,19 @@
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--m3e-sys-color-surface);
+  background: var(--m3e-sys-color-surface-container);
   overflow: hidden;
+}
+
+.shell :global(.m3e-navigation-drawer__sheet) {
+  padding: 16px 12px;
+  gap: 2px;
+  background: var(--m3e-sys-color-surface-container);
+}
+
+.shell :global(.m3e-navigation-drawer__sheet > .m3e-navigation-suite__primary-action) {
+  margin: 0 0 16px;
+  padding-inline: 0;
 }
 
 .drawerHeader {

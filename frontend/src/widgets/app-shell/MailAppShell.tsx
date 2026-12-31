@@ -157,14 +157,14 @@ export function MailAppShell({
     <ExtendedFab
       icon={<Icon name="edit" />}
       label={t("mail.compose")}
-      color="primary"
+      color="secondary"
       onPress={onCompose}
     />
   ) : (
     <Fab
       icon={<Icon name="edit" />}
       aria-label={t("mail.compose")}
-      color="primary"
+      color="secondary"
       onPress={onCompose}
     />
   );

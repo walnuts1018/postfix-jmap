@@ -10,18 +10,18 @@ export interface AccountBadgeTone {
 }
 
 const ACCOUNT_TONE_VARS: AccountBadgeTone[] = [
-  { bg: "var(--m3e-sys-color-primary-container)", fg: "var(--m3e-sys-color-on-primary-container)" },
   {
-    bg: "var(--m3e-sys-color-tertiary-container)",
-    fg: "var(--m3e-sys-color-on-tertiary-container)",
+    bg: "var(--m3e-sys-color-surface-container-high)",
+    fg: "var(--m3e-sys-color-on-surface-variant)",
   },
   {
     bg: "var(--m3e-sys-color-secondary-container)",
     fg: "var(--m3e-sys-color-on-secondary-container)",
   },
-  { bg: "var(--walnuts-badge-teal-bg)", fg: "var(--walnuts-badge-teal-fg)" },
-  { bg: "var(--walnuts-badge-amber-bg)", fg: "var(--walnuts-badge-amber-fg)" },
-  { bg: "var(--walnuts-badge-plum-bg)", fg: "var(--walnuts-badge-plum-fg)" },
+  {
+    bg: "var(--m3e-sys-color-tertiary-container)",
+    fg: "var(--m3e-sys-color-on-tertiary-container)",
+  },
 ];
 
 export function getAccountBadgeTone(

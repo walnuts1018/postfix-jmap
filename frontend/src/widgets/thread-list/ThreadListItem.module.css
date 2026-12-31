@@ -99,7 +99,7 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  padding: 12px 12px 12px 14px;
+  padding: 14px 16px;
   background: var(--row-bg);
   color: var(--row-fg);
   border-radius: var(--m3e-sys-shape-corner-large);
@@ -167,7 +167,8 @@
 }
 
 .rowFocused {
-  border-color: var(--row-accent);
+  outline: 2px solid var(--row-accent);
+  outline-offset: -2px;
 }
 
 .avatarBtn {
@@ -290,7 +291,7 @@
 }
 
 .subjectUnread {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .preview {
@@ -299,6 +300,7 @@
   white-space: nowrap;
   font-size: 13px;
   color: var(--row-fg-muted);
+  opacity: 0.8;
 }
 
 .metaRow {
@@ -322,8 +324,8 @@
 }
 
 .unreadDot {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: var(--m3e-sys-shape-corner-full);
   background: var(--row-accent);
   flex: 0 0 auto;

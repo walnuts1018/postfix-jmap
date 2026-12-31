@@ -39,6 +39,7 @@ interface ThreadConversationPaneProps {
   isError: boolean;
   isDarkTheme: boolean;
   isTrashFolder?: boolean;
+  hasSelectedThread?: boolean;
   showBackButton: boolean;
   onBack: () => void;
   onArchive: (emailIds: string[]) => void;
@@ -134,6 +135,7 @@ export function ThreadConversationPane({
   isError,
   isDarkTheme,
   isTrashFolder = false,
+  hasSelectedThread = false,
   showBackButton,
   onBack,
   onArchive,
@@ -165,6 +167,9 @@ export function ThreadConversationPane({
   }
 
   if (messages.length === 0) {
+    if (hasSelectedThread) {
+      return <EmptyState icon="error" title={t("mail.couldNotLoadMessage")} />;
+    }
     return <EmptyState icon="mail" title={t("mail.selectMessagePrompt")} />;
   }
 

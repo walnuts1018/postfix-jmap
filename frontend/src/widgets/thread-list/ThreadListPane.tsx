@@ -42,7 +42,7 @@ interface ThreadListPaneProps {
   hasMore?: boolean;
   isLoadingMore?: boolean;
   activeThreadKey?: string;
-  focusedIndex: number;
+  focusedIndex: number | null;
   selectedCount: number;
   isItemSelected: (accountId: string, threadId: string) => boolean;
   searchQuery: string;
@@ -123,7 +123,7 @@ export function ThreadListPane({
   const { t } = useTranslation();
   const scrollRef = useRef<HTMLDivElement | null>(null);
 
-  const focusedItem = items[focusedIndex];
+  const focusedItem = focusedIndex !== null ? items[focusedIndex] : undefined;
   const focusedKey = focusedItem ? `${focusedItem.accountId}::${focusedItem.email.threadId}` : null;
 
   useEffect(() => {
@@ -180,13 +180,14 @@ export function ThreadListPane({
                   return { backgroundColor: tone.bg, color: tone.fg };
                 })()}
                 aria-label={t("nav.switchAccount")}
+                title={t("nav.switchAccount")}
               >
                 {(() => {
                   const current =
                     activeAccountId !== "all"
                       ? allAccounts.find((a) => a.id === activeAccountId)
                       : undefined;
-                  if (!current) return <Icon name="all_inbox" opticalSize={18} />;
+                  if (!current) return <Icon name="person" opticalSize={18} />;
                   return (current.displayName || current.address).charAt(0).toUpperCase();
                 })()}
               </button>
@@ -220,10 +221,6 @@ export function ThreadListPane({
           {selectedCount > 0 ? (
             <Button variant="text" size="xs" onPress={onClearSelection}>
               {t("mail.clearSelection")}
-            </Button>
-          ) : items.length > 0 ? (
-            <Button variant="text" size="xs" onPress={onSelectAll}>
-              {t("mail.selectAll")}
             </Button>
           ) : null}
         </div>
@@ -349,6 +346,9 @@ export function ThreadListPane({
               </span>
             }
           >
+            <IconButton aria-label={t("mail.selectAll")} onPress={onSelectAll}>
+              <Icon name="check_circle" />
+            </IconButton>
             <IconButton aria-label={t("mail.markSelectedRead")} onPress={onBulkMarkRead}>
               <Icon name="mark_email_read" />
             </IconButton>

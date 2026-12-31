@@ -5,6 +5,13 @@
   min-height: 0;
   background: var(--m3e-sys-color-surface-container-low);
   color: var(--m3e-sys-color-on-surface);
+  overflow: hidden;
+}
+
+@media (width >= 840px) {
+  .pane {
+    border-radius: var(--m3e-sys-shape-corner-extra-large, 24px);
+  }
 }
 
 .scrollArea {

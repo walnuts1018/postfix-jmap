@@ -81,12 +81,17 @@ func evalResultReference(prior []Invocation, resultOf, name, path string) (any, 
 				current = node[idx]
 				continue
 			}
-			// Support projection after wildcard (e.g. /list/*/id).
+			// Support projection after wildcard (e.g. /list/*/id, /list/*/emailIds).
+			// Per RFC 8620 §3.7, nested arrays produced by projection are flattened.
 			projected := make([]any, 0, len(node))
 			for _, elem := range node {
 				if m, ok := elem.(map[string]any); ok {
 					if v, exists := m[tok]; exists {
-						projected = append(projected, v)
+						if sub, isArr := v.([]any); isArr {
+							projected = append(projected, sub...)
+						} else {
+							projected = append(projected, v)
+						}
 					}
 				}
 			}

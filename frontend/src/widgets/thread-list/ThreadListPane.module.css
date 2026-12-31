@@ -5,6 +5,13 @@
   min-height: 0;
   background: var(--m3e-sys-color-surface);
   position: relative;
+  overflow: hidden;
+}
+
+@media (width >= 840px) {
+  .pane {
+    border-radius: var(--m3e-sys-shape-corner-extra-large, 24px);
+  }
 }
 
 .header {
@@ -12,7 +19,6 @@
   flex-direction: column;
   gap: 8px;
   padding: 12px 12px 8px;
-  border-bottom: 1px solid var(--m3e-sys-color-outline-variant);
   background: var(--m3e-sys-color-surface);
 }
 
@@ -95,6 +101,11 @@
   min-height: 0;
   height: 100%;
   scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+}
+
+.scrollArea :global(.m3e-pull-to-refresh__content) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--m3e-sys-color-outline-variant) transparent;
 }
 
 .scrollInner {
