@@ -27,6 +27,7 @@
   },
   "nav": {
     "allInboxes": "すべての受信トレイ",
+    "allInboxesShort": "すべて",
     "inbox": "受信トレイ",
     "search": "検索",
     "settings": "設定",

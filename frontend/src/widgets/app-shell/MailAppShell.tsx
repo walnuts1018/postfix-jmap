@@ -101,7 +101,7 @@ export function MailAppShell({
       {
         key: "all-inbox",
         icon: "all_inbox",
-        label: t("nav.allInboxes"),
+        label: railExpanded ? t("nav.allInboxes") : t("nav.allInboxesShort"),
         badge: totalUnread > 0 ? totalUnread : false,
       },
     ];

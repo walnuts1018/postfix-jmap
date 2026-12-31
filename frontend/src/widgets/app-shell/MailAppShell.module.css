@@ -28,9 +28,9 @@
   scrollbar-width: none;
   background: var(--mail-canvas-bg);
   --m3e-comp-navigation-rail-container-color: var(--mail-canvas-bg);
-  --m3e-comp-navigation-rail-collapsed-container-width: 80px;
+  --m3e-comp-navigation-rail-collapsed-container-width: 96px;
   --m3e-comp-navigation-rail-expanded-container-width-minimum: 220px;
-  --m3e-comp-navigation-rail-expanded-container-width-maximum: 240px;
+  --m3e-comp-navigation-rail-expanded-container-width-maximum: 248px;
 }
 
 .railWrap::-webkit-scrollbar {
@@ -48,25 +48,47 @@
   margin-block-end: 0;
 }
 
+.railWrap :global(.m3e-navigation-item__indicator),
+.railWrap :global(.m3e-navigation-item__state) {
+  z-index: 0;
+}
+
+.railWrap :global(.m3e-navigation-item__icon),
+.railWrap :global(.m3e-navigation-item__label),
+.railWrap :global(.m3e-badged-box) {
+  z-index: 1;
+}
+
+.railWrap
+  :global(.m3e-navigation-item:is([aria-current]:not([aria-current="false"]), [data-selected]))
+  :global(.m3e-navigation-item__icon) {
+  color: var(--m3e-sys-color-on-secondary-container);
+}
+
 .railHeader {
   display: flex;
   flex-direction: column;
   align-items: center;
   width: 100%;
-  padding-inline: 12px;
+  padding-inline: 0;
   box-sizing: border-box;
 }
 
 .railHeaderExpanded {
   align-items: flex-start;
-  padding-inline: 16px;
+  padding-inline: 20px;
 }
 
 .railToggleRow {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   min-height: 44px;
+}
+
+.railHeaderExpanded .railToggleRow {
+  justify-content: flex-start;
 }
 
 .railBrand {
@@ -80,6 +102,11 @@
   margin: 8px 0 16px;
   display: flex;
   align-items: center;
+  justify-content: center;
+}
+
+.railHeaderExpanded .railFabWrap {
+  justify-content: flex-start;
 }
 
 .mobileLayout {
