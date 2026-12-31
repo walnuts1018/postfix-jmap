@@ -8,6 +8,16 @@
 @media (width >= 840px) {
   .scaffold {
     padding: 8px 12px 12px 0;
+    --m3e-comp-pane-scaffold-partition-spacer-size: 12px;
+  }
+
+  .scaffold :global(.m3e-pane-scaffold__pane--secondary) {
+    min-inline-size: 360px;
+    flex-shrink: 0;
+  }
+
+  .scaffold :global(.m3e-pane-scaffold__pane--primary) {
+    min-inline-size: 420px;
   }
 }
 

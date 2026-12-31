@@ -168,6 +168,7 @@
     "clearSelection": "Clear selection",
     "bulkActions": "Bulk actions",
     "selectedMessages": "{{count}} selected",
+    "selectedMessagesCompact": "{{count}}",
     "markSelectedRead": "Mark read",
     "markSelectedUnread": "Mark unread",
     "moveSelectedToTrash": "Move to trash",

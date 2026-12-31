@@ -669,6 +669,8 @@ export function MailWorkspacePage({
           className={styles.scaffold}
           navigator={navigator}
           hasDragHandle
+          preferredWidths={{ list: 390, detail: 560 }}
+          anchors={[{ proportion: 0.34 }, { proportion: 0.4 }, { proportion: 0.46 }]}
           listPane={
             <ThreadListPane
               title={pageTitle}

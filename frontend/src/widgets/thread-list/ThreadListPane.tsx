@@ -11,7 +11,7 @@ import {
   PullToRefresh,
   SearchBar,
 } from "@kyralabs/m3exp-web/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -121,7 +121,32 @@ export function ThreadListPane({
   onBulkMoveToMailbox,
 }: ThreadListPaneProps) {
   const { t } = useTranslation();
+  const paneRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [paneWidth, setPaneWidth] = useState(400);
+
+  useEffect(() => {
+    const el = paneRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry) setPaneWidth(entry.contentRect.width);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const toolbarDensity = paneWidth >= 440 ? "wide" : paneWidth >= 360 ? "medium" : "narrow";
+
+  const hasUnreadSelected = useMemo(
+    () =>
+      selectedCount > 0 &&
+      items.some(
+        (item) =>
+          isItemSelected(item.accountId, item.email.threadId) && !item.email.keywords["$seen"],
+      ),
+    [isItemSelected, items, selectedCount],
+  );
 
   const focusedItem = focusedIndex !== null ? items[focusedIndex] : undefined;
   const focusedKey = focusedItem ? `${focusedItem.accountId}::${focusedItem.email.threadId}` : null;
@@ -134,12 +159,15 @@ export function ThreadListPane({
     el?.scrollIntoView({ block: "nearest" });
   }, [focusedKey]);
 
+  const hasMoveTargets = Boolean(moveTargets && moveTargets.length > 0 && onBulkMoveToMailbox);
+
   return (
-    <div className={styles.pane}>
+    <div ref={paneRef} className={styles.pane}>
       <div className={styles.header}>
         <div className={styles.searchRow}>
           {showMenuButton ? (
             <IconButton
+              className={styles.searchActionBtn}
               variant="standard"
               aria-label={t("nav.openMenu")}
               onPress={() => onOpenMenu?.()}
@@ -158,6 +186,7 @@ export function ThreadListPane({
           />
           {showRefreshButton ? (
             <IconButton
+              className={styles.searchActionBtn}
               variant="standard"
               aria-label={t("mail.refreshMessages")}
               onPress={onRefresh}
@@ -187,7 +216,7 @@ export function ThreadListPane({
                     activeAccountId !== "all"
                       ? allAccounts.find((a) => a.id === activeAccountId)
                       : undefined;
-                  if (!current) return <Icon name="person" opticalSize={18} />;
+                  if (!current) return <Icon name="person" opticalSize={20} />;
                   return (current.displayName || current.address).charAt(0).toUpperCase();
                 })()}
               </button>
@@ -218,11 +247,6 @@ export function ThreadListPane({
 
         <div className={styles.titleRow}>
           <h2 className={styles.title}>{title}</h2>
-          {selectedCount > 0 ? (
-            <Button variant="text" size="xs" onPress={onClearSelection}>
-              {t("mail.clearSelection")}
-            </Button>
-          ) : null}
         </div>
 
         <div className={styles.chipRow} role="toolbar" aria-label={t("mail.filterLabel")}>
@@ -342,23 +366,44 @@ export function ThreadListPane({
             colorStyle="vibrant"
             leading={
               <span className={styles.selectedCount}>
-                {t("mail.selectedMessages", { count: selectedCount })}
+                {toolbarDensity === "wide"
+                  ? t("mail.selectedMessages", { count: selectedCount })
+                  : toolbarDensity === "medium"
+                    ? t("mail.selectedMessagesCompact", { count: selectedCount })
+                    : String(selectedCount)}
               </span>
             }
           >
-            <IconButton aria-label={t("mail.selectAll")} onPress={onSelectAll}>
-              <Icon name="check_circle" />
-            </IconButton>
-            <IconButton aria-label={t("mail.markSelectedRead")} onPress={onBulkMarkRead}>
-              <Icon name="mark_email_read" />
-            </IconButton>
-            <IconButton aria-label={t("mail.markSelectedUnread")} onPress={onBulkMarkUnread}>
-              <Icon name="mark_email_unread" />
-            </IconButton>
+            {toolbarDensity === "wide" ? (
+              <>
+                <IconButton aria-label={t("mail.selectAll")} onPress={onSelectAll}>
+                  <Icon name="check_circle" />
+                </IconButton>
+                <IconButton aria-label={t("mail.markSelectedRead")} onPress={onBulkMarkRead}>
+                  <Icon name="mark_email_read" />
+                </IconButton>
+                <IconButton aria-label={t("mail.markSelectedUnread")} onPress={onBulkMarkUnread}>
+                  <Icon name="mark_email_unread" />
+                </IconButton>
+              </>
+            ) : null}
+
+            {toolbarDensity === "medium" ? (
+              <IconButton
+                aria-label={
+                  hasUnreadSelected ? t("mail.markSelectedRead") : t("mail.markSelectedUnread")
+                }
+                onPress={hasUnreadSelected ? onBulkMarkRead : onBulkMarkUnread}
+              >
+                <Icon name={hasUnreadSelected ? "mark_email_read" : "mark_email_unread"} />
+              </IconButton>
+            ) : null}
+
             <IconButton aria-label={t("mail.actions.archive")} onPress={onBulkArchive}>
               <Icon name="archive" />
             </IconButton>
-            {moveTargets && moveTargets.length > 0 && onBulkMoveToMailbox ? (
+
+            {toolbarDensity === "wide" && hasMoveTargets && moveTargets && onBulkMoveToMailbox ? (
               <MenuTrigger>
                 <IconButton aria-label={t("mail.moveSelectedToFolder")}>
                   <Icon name="drive_file_move" />
@@ -377,6 +422,7 @@ export function ThreadListPane({
                 </Menu>
               </MenuTrigger>
             ) : null}
+
             <IconButton
               aria-label={
                 isTrashFolder ? t("mail.deletePermanently") : t("mail.moveSelectedToTrash")
@@ -385,6 +431,38 @@ export function ThreadListPane({
             >
               <Icon name={isTrashFolder ? "delete_forever" : "delete"} />
             </IconButton>
+
+            {toolbarDensity !== "wide" ? (
+              <MenuTrigger>
+                <IconButton aria-label={t("mail.actions.moreActions")}>
+                  <Icon name="more_vert" />
+                </IconButton>
+                <Menu
+                  aria-label={t("mail.actions.moreActions")}
+                  onAction={(key) => {
+                    const action = String(key);
+                    if (action === "__selectAll__") onSelectAll();
+                    else if (action === "__markRead__") onBulkMarkRead();
+                    else if (action === "__markUnread__") onBulkMarkUnread();
+                    else if (action.startsWith("mb:") && onBulkMoveToMailbox) {
+                      onBulkMoveToMailbox(action.slice(3));
+                    }
+                  }}
+                >
+                  <MenuItem id="__selectAll__">{t("mail.selectAll")}</MenuItem>
+                  <MenuItem id="__markRead__">{t("mail.markSelectedRead")}</MenuItem>
+                  <MenuItem id="__markUnread__">{t("mail.markSelectedUnread")}</MenuItem>
+                  {hasMoveTargets && moveTargets
+                    ? moveTargets.map((mb) => (
+                        <MenuItem key={mb.id} id={`mb:${mb.id}`}>
+                          {`${t("mail.moveToFolder")}: ${mb.role ? t(`mail.folderRoles.${mb.role}`, { defaultValue: mb.name }) : mb.name}`}
+                        </MenuItem>
+                      ))
+                    : null}
+                </Menu>
+              </MenuTrigger>
+            ) : null}
+
             <IconButton aria-label={t("mail.clearSelection")} onPress={onClearSelection}>
               <Icon name="close" />
             </IconButton>

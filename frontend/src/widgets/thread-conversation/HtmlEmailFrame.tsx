@@ -30,7 +30,7 @@ function readThemePalette(useDark: boolean) {
   const read = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
   return {
     textColor: read("--m3e-sys-color-on-surface", "#dce5ff"),
-    bgColor: read("--m3e-sys-color-surface-container", "#10192c"),
+    bgColor: read("--mail-card-bg", "#141f35"),
     mutedColor: read("--m3e-sys-color-on-surface-variant", "#9eabcb"),
     borderColor: read("--m3e-sys-color-outline-variant", "#3b4863"),
     codeBg: read("--m3e-sys-color-surface-container-highest", "#18263f"),

@@ -20,7 +20,7 @@ export function readStoredThemeMode(): ThemeMode {
 }
 
 const LIGHT_THEME_COLOR = "#e9edff";
-const DARK_THEME_COLOR = "#10192c";
+const DARK_THEME_COLOR = "#070e1b";
 
 export function syncThemeColorMeta(isDark: boolean): void {
   if (typeof document === "undefined") return;

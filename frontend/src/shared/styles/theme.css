@@ -53,6 +53,10 @@
   --m3e-sys-color-on-error: #fff7f6;
   --m3e-sys-color-error-container: #f56965;
   --m3e-sys-color-on-error-container: #65000b;
+  --mail-canvas-bg: var(--m3e-sys-color-surface-container);
+  --mail-pane-bg: var(--m3e-sys-color-surface-container-lowest);
+  --mail-card-bg: var(--m3e-sys-color-surface-container-low);
+  --mail-card-border: color-mix(in srgb, var(--m3e-sys-color-outline-variant) 45%, transparent);
   --m3e-sys-motion-spring-default-spatial-damping-ratio: var(
     --m3e-sys-motion-spring-expressive-default-spatial-damping-ratio
   );
@@ -218,6 +222,10 @@
     --m3e-sys-color-on-error: #490006;
     --m3e-sys-color-error-container: #8a1a1e;
     --m3e-sys-color-on-error-container: #ff9993;
+    --mail-canvas-bg: var(--m3e-sys-color-surface);
+    --mail-pane-bg: var(--m3e-sys-color-surface-container);
+    --mail-card-bg: var(--m3e-sys-color-surface-container-high);
+    --mail-card-border: color-mix(in srgb, var(--m3e-sys-color-outline-variant) 35%, transparent);
   }
 }
 :root[data-theme="dark"] {
@@ -275,4 +283,8 @@
   --m3e-sys-color-on-error: #490006;
   --m3e-sys-color-error-container: #8a1a1e;
   --m3e-sys-color-on-error-container: #ff9993;
+  --mail-canvas-bg: var(--m3e-sys-color-surface);
+  --mail-pane-bg: var(--m3e-sys-color-surface-container);
+  --mail-card-bg: var(--m3e-sys-color-surface-container-high);
+  --mail-card-border: color-mix(in srgb, var(--m3e-sys-color-outline-variant) 35%, transparent);
 }

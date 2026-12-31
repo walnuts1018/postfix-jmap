@@ -3,13 +3,15 @@ import {
   ExtendedFab,
   Fab,
   Icon,
+  IconButton,
   ModalBottomSheet,
+  NavigationBar,
   NavigationDrawer,
-  NavigationSuiteScaffold,
   useWindowSizeClass,
+  WideNavigationRail,
 } from "@kyralabs/m3exp-web/react";
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { JMAPMailbox, MailAccount } from "#/shared/api";
@@ -18,6 +20,17 @@ import { getAccountBadgeTone, getAccountShortLabel } from "#/entities/account";
 import { getMailboxIcon, sortMailboxes } from "#/entities/mailbox";
 
 import styles from "./MailAppShell.module.css";
+
+const RAIL_EXPANDED_KEY = "walnuts-mail-rail-expanded";
+
+function readInitialRailExpanded(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(RAIL_EXPANDED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
 
 interface MailAppShellProps {
   accounts: MailAccount[];
@@ -50,7 +63,19 @@ export function MailAppShell({
   const navigate = useNavigate();
   const sizeClass = useWindowSizeClass();
   const isCompact = sizeClass.widthClass === "compact";
-  const isLarge = sizeClass.widthClass === "large" || sizeClass.widthClass === "extra-large";
+  const [railExpanded, setRailExpanded] = useState<boolean>(readInitialRailExpanded);
+
+  const toggleRail = useCallback(() => {
+    setRailExpanded((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(RAIL_EXPANDED_KEY, String(next));
+      } catch {
+        // Ignore storage write errors in restricted browsing contexts.
+      }
+      return next;
+    });
+  }, []);
 
   const totalUnread = useMemo(() => {
     let sum = 0;
@@ -66,23 +91,7 @@ export function MailAppShell({
       ? accounts[0]
       : (accounts.find((a) => a.id === activeAccountId) ?? accounts[0]);
 
-  const suiteItems = useMemo(() => {
-    if (isCompact) {
-      return [
-        {
-          key: "all-inbox",
-          icon: "all_inbox",
-          label: t("nav.inbox"),
-          badge: totalUnread > 0 ? totalUnread : false,
-        },
-        {
-          key: "settings",
-          icon: "settings",
-          label: t("nav.settings"),
-        },
-      ];
-    }
-
+  const railItems = useMemo(() => {
     const base: Array<{
       key: string;
       icon: string;
@@ -99,7 +108,7 @@ export function MailAppShell({
 
     if (activeAccount) {
       const mbs = sortMailboxes(mailboxesByAccount[activeAccount.id] ?? []);
-      const visibleMailboxes = isLarge ? mbs : mbs.slice(0, 6);
+      const visibleMailboxes = railExpanded ? mbs : mbs.slice(0, 6);
       for (const mb of visibleMailboxes) {
         base.push({
           key: `mb:${activeAccount.id}:${mb.id}`,
@@ -112,7 +121,24 @@ export function MailAppShell({
 
     base.push({ key: "settings", icon: "settings", label: t("nav.settings") });
     return base;
-  }, [activeAccount, isCompact, isLarge, mailboxesByAccount, t, totalUnread]);
+  }, [activeAccount, mailboxesByAccount, railExpanded, t, totalUnread]);
+
+  const mobileBarItems = useMemo(
+    () => [
+      {
+        key: "all-inbox",
+        icon: "all_inbox",
+        label: t("nav.inbox"),
+        badge: totalUnread > 0 ? totalUnread : false,
+      },
+      {
+        key: "settings",
+        icon: "settings",
+        label: t("nav.settings"),
+      },
+    ],
+    [t, totalUnread],
+  );
 
   const drawerItems = useMemo(() => {
     const entries: Array<
@@ -153,36 +179,76 @@ export function MailAppShell({
     return entries;
   }, [accounts, mailboxesByAccount, t, totalUnread]);
 
-  const primaryAction = isLarge ? (
-    <ExtendedFab
-      icon={<Icon name="edit" />}
-      label={t("mail.compose")}
-      color="secondary"
-      onPress={onCompose}
-    />
-  ) : (
-    <Fab
-      icon={<Icon name="edit" />}
-      aria-label={t("mail.compose")}
-      color="secondary"
-      onPress={onCompose}
-    />
+  const railHeader = (
+    <div className={[styles.railHeader, railExpanded ? styles.railHeaderExpanded : ""].join(" ")}>
+      <div className={styles.railToggleRow}>
+        <IconButton
+          variant="standard"
+          aria-label={t("nav.toggleRail")}
+          aria-expanded={railExpanded}
+          onPress={toggleRail}
+        >
+          <Icon name={railExpanded ? "menu_open" : "menu"} />
+        </IconButton>
+        {railExpanded ? <span className={styles.railBrand}>{t("common.appName")}</span> : null}
+      </div>
+      <div className={styles.railFabWrap}>
+        {railExpanded ? (
+          <ExtendedFab
+            icon={<Icon name="edit" />}
+            label={t("mail.compose")}
+            color="secondary"
+            onPress={onCompose}
+          />
+        ) : (
+          <Fab
+            icon={<Icon name="edit" />}
+            aria-label={t("mail.compose")}
+            color="secondary"
+            onPress={onCompose}
+          />
+        )}
+      </div>
+    </div>
   );
 
   return (
     <div className={styles.shell}>
-      <NavigationSuiteScaffold
-        aria-label={t("common.appName")}
-        items={suiteItems}
-        selectedKey={selectedNavKey}
-        onSelectionChange={(key) => onSelectNavKey(key)}
-        expandedFrom="large"
-        expandedType="navigation-drawer"
-        primaryAction={primaryAction}
-        primaryActionAlignment={isLarge ? "start" : "end"}
-      >
-        <div className={styles.content}>{children}</div>
-      </NavigationSuiteScaffold>
+      {isCompact ? (
+        <div className={styles.mobileLayout}>
+          <div className={styles.content}>{children}</div>
+          <div className={styles.mobileFabWrap}>
+            <Fab
+              icon={<Icon name="edit" />}
+              aria-label={t("mail.compose")}
+              color="secondary"
+              onPress={onCompose}
+            />
+          </div>
+          <div className={styles.mobileBarWrap}>
+            <NavigationBar
+              aria-label={t("common.appName")}
+              items={mobileBarItems}
+              selectedKey={selectedNavKey}
+              onSelectionChange={(key) => onSelectNavKey(key)}
+            />
+          </div>
+        </div>
+      ) : (
+        <div className={styles.desktopLayout}>
+          <div className={styles.railWrap}>
+            <WideNavigationRail
+              aria-label={t("common.appName")}
+              isExpanded={railExpanded}
+              header={railHeader}
+              items={railItems}
+              selectedKey={selectedNavKey}
+              onSelectionChange={(key) => onSelectNavKey(key)}
+            />
+          </div>
+          <div className={styles.content}>{children}</div>
+        </div>
+      )}
 
       <NavigationDrawer
         variant="modal"

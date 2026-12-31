@@ -88,7 +88,7 @@
 }
 
 .row {
-  --row-bg: var(--m3e-sys-color-surface);
+  --row-bg: var(--mail-pane-bg);
   --row-fg: var(--m3e-sys-color-on-surface);
   --row-fg-muted: var(--m3e-sys-color-on-surface-variant);
   --row-accent: var(--m3e-sys-color-primary);
@@ -145,7 +145,7 @@
 }
 
 .row:hover {
-  --row-bg: var(--m3e-sys-color-surface-container-low);
+  --row-bg: var(--mail-card-bg);
 }
 
 .rowActive {

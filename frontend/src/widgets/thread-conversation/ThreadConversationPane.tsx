@@ -156,21 +156,36 @@ export function ThreadConversationPane({
 
   if (isLoading) {
     return (
-      <div className={styles.centerState}>
-        <LoadingIndicator aria-label={t("mail.loadingMessage")} />
+      <div className={styles.pane}>
+        <div className={styles.centerState}>
+          <LoadingIndicator aria-label={t("mail.loadingMessage")} />
+        </div>
       </div>
     );
   }
 
   if (isError) {
-    return <EmptyState icon="error" title={t("mail.couldNotLoadMessage")} />;
+    return (
+      <div className={styles.pane}>
+        <div className={styles.centerState}>
+          <EmptyState icon="error" title={t("mail.couldNotLoadMessage")} />
+        </div>
+      </div>
+    );
   }
 
   if (messages.length === 0) {
-    if (hasSelectedThread) {
-      return <EmptyState icon="error" title={t("mail.couldNotLoadMessage")} />;
-    }
-    return <EmptyState icon="mail" title={t("mail.selectMessagePrompt")} />;
+    return (
+      <div className={styles.pane}>
+        <div className={styles.centerState}>
+          {hasSelectedThread ? (
+            <EmptyState icon="error" title={t("mail.couldNotLoadMessage")} />
+          ) : (
+            <EmptyState icon="mail" title={t("mail.selectMessagePrompt")} />
+          )}
+        </div>
+      </div>
+    );
   }
 
   const latest = messages[messages.length - 1]!;

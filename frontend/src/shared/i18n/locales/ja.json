@@ -168,6 +168,7 @@
     "clearSelection": "選択を解除",
     "bulkActions": "一括操作",
     "selectedMessages": "{{count}}件選択中",
+    "selectedMessagesCompact": "{{count}}件",
     "markSelectedRead": "既読にする",
     "markSelectedUnread": "未読にする",
     "moveSelectedToTrash": "ゴミ箱へ",
