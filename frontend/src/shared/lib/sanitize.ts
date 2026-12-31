@@ -98,6 +98,26 @@ export function sanitizeComposerHtml(rawHtml: string): string {
   });
 }
 
+function escapeHtml(input: string): string {
+  return input
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+/**
+ * Converts plain text to safe HTML paragraphs and line breaks for the Tiptap rich text composer.
+ */
+export function plainTextToHtml(text: string): string {
+  const normalized = text.replaceAll("\r\n", "\n");
+  if (normalized.trim() === "") return "";
+  return normalized
+    .split(/\n{2,}/)
+    .map((paragraph) => `<p>${escapeHtml(paragraph).replaceAll("\n", "<br>")}</p>`)
+    .join("");
+}
+
 /**
  * Extracts readable plain text from sanitized HTML for multipart/alternative fallback.
  */

@@ -25,12 +25,11 @@
 
 .frame {
   width: 100%;
-  min-height: 260px;
-  height: 460px;
+  min-height: 120px;
+  height: 200px;
   border: 1px solid var(--m3e-sys-color-outline-variant);
   border-radius: var(--m3e-sys-shape-corner-medium);
   background: #fff;
-  resize: vertical;
 }
 
 .frameDark {

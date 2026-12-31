@@ -310,26 +310,31 @@ export async function queryThreadsWithEmails(
     ([name, , callId]) => name === "Thread/get" && callId === "t0",
   );
 
-  const threadCounts = new Map<string, number>();
+  const threadEmailIdsMap = new Map<string, string[]>();
   const rawThreads = threadResp?.[1]?.["list"];
   if (Array.isArray(rawThreads)) {
     for (const rawThread of rawThreads) {
       const parsed = parseThread(rawThread);
       if (parsed) {
-        threadCounts.set(parsed.id, parsed.emailIds.length);
+        threadEmailIdsMap.set(parsed.id, parsed.emailIds);
       }
     }
   }
 
   const rawEmails = getResp?.[1]?.["list"];
   const emails = Array.isArray(rawEmails) ? rawEmails.filter(isJmapEmail) : [];
-  const items: ThreadListItemData[] = emails.map((email) => ({
-    accountId: account.id,
-    accountAddress: account.address,
-    accountDisplayName: account.displayName,
-    email,
-    threadMessageCount: threadCounts.get(email.threadId) ?? 1,
-  }));
+  const items: ThreadListItemData[] = emails.map((email) => {
+    const emailIds = threadEmailIdsMap.get(email.threadId);
+    const resolvedIds = emailIds && emailIds.length > 0 ? emailIds : [email.id];
+    return {
+      accountId: account.id,
+      accountAddress: account.address,
+      accountDisplayName: account.displayName,
+      email,
+      threadMessageCount: resolvedIds.length,
+      threadEmailIds: resolvedIds,
+    };
+  });
 
   const totalRaw = queryResp?.[1]?.["total"];
   const total = typeof totalRaw === "number" ? totalRaw : null;
@@ -340,13 +345,16 @@ export async function queryThreadsWithEmails(
 }
 
 /**
- * Fetches mailboxes & top inbox threads for ALL accounts in a SINGLE JMAP batch request.
+ * Fetches threads for ALL accounts in a SINGLE JMAP batch request.
+ * When scope is "inbox", filters each account to its inbox mailbox.
+ * When scope is "all", searches across all mailboxes except trash and junk.
  */
 export async function queryAllAccountsMail(
   accounts: MailAccount[],
   mailboxesByAccount: Record<string, JMAPMailbox[]>,
   filter: EmailQueryFilter,
   limitPerAccount = 40,
+  scope: "inbox" | "all" = "inbox",
 ): Promise<ThreadListItemData[]> {
   if (accounts.length === 0) return [];
 
@@ -355,10 +363,20 @@ export async function queryAllAccountsMail(
 
   for (const account of accounts) {
     const mailboxes = mailboxesByAccount[account.id] ?? [];
-    const inbox = mailboxes.find((mb) => mb.role === "inbox");
-    const effectiveFilter: EmailQueryFilter = inbox
-      ? { ...filter, inMailbox: inbox.id }
-      : { ...filter };
+    const effectiveFilter: EmailQueryFilter = { ...filter };
+    if (scope === "inbox") {
+      const inbox = mailboxes.find((mb) => mb.role === "inbox");
+      if (inbox) {
+        effectiveFilter.inMailbox = inbox.id;
+      }
+    } else if (!effectiveFilter.inMailbox && !effectiveFilter.inMailboxOtherThan) {
+      const excluded = mailboxes
+        .filter((mb) => mb.role === "trash" || mb.role === "junk")
+        .map((mb) => mb.id);
+      if (excluded.length > 0) {
+        effectiveFilter.inMailboxOtherThan = excluded;
+      }
+    }
 
     const idx = activeAccounts.length;
     activeAccounts.push(account);
@@ -410,24 +428,27 @@ export async function queryAllAccountsMail(
       ([name, , callId]) => name === "Thread/get" && callId === `t${idx}`,
     );
 
-    const threadCounts = new Map<string, number>();
+    const threadEmailIdsMap = new Map<string, string[]>();
     const rawThreads = threadResp?.[1]?.["list"];
     if (Array.isArray(rawThreads)) {
       for (const rawThread of rawThreads) {
         const parsed = parseThread(rawThread);
-        if (parsed) threadCounts.set(parsed.id, parsed.emailIds.length);
+        if (parsed) threadEmailIdsMap.set(parsed.id, parsed.emailIds);
       }
     }
 
     const rawEmails = getResp?.[1]?.["list"];
     const emails = Array.isArray(rawEmails) ? rawEmails.filter(isJmapEmail) : [];
     for (const email of emails) {
+      const emailIds = threadEmailIdsMap.get(email.threadId);
+      const resolvedIds = emailIds && emailIds.length > 0 ? emailIds : [email.id];
       merged.push({
         accountId: account.id,
         accountAddress: account.address,
         accountDisplayName: account.displayName,
         email,
-        threadMessageCount: threadCounts.get(email.threadId) ?? 1,
+        threadMessageCount: resolvedIds.length,
+        threadEmailIds: resolvedIds,
       });
     }
   }

@@ -63,8 +63,14 @@ export function RichTextEditor({
 
   useEffect(() => {
     if (!editor || mode !== "rich") return;
-    if (htmlValue === "" && editor.getHTML() !== "<p></p>") {
-      editor.commands.clearContent(false);
+    if (htmlValue === "") {
+      if (editor.getHTML() !== "<p></p>") {
+        editor.commands.clearContent(false);
+      }
+      return;
+    }
+    if (editor.getHTML() !== htmlValue) {
+      editor.commands.setContent(htmlValue, { emitUpdate: false });
     }
   }, [editor, htmlValue, mode]);
 

@@ -99,7 +99,8 @@ export function MailAppShell({
 
     if (activeAccount) {
       const mbs = sortMailboxes(mailboxesByAccount[activeAccount.id] ?? []);
-      for (const mb of mbs.slice(0, 6)) {
+      const visibleMailboxes = isLarge ? mbs : mbs.slice(0, 6);
+      for (const mb of visibleMailboxes) {
         base.push({
           key: `mb:${activeAccount.id}:${mb.id}`,
           icon: getMailboxIcon(mb.role),
@@ -111,7 +112,7 @@ export function MailAppShell({
 
     base.push({ key: "settings", icon: "settings", label: t("nav.settings") });
     return base;
-  }, [activeAccount, isCompact, mailboxesByAccount, t, totalUnread]);
+  }, [activeAccount, isCompact, isLarge, mailboxesByAccount, t, totalUnread]);
 
   const drawerItems = useMemo(() => {
     const entries: Array<

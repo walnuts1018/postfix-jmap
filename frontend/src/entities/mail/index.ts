@@ -1,8 +1,29 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
+import type { JMAPEmail } from "#/shared/api";
+
 export const THREADS_QUERY_KEY = ["threads"] as const;
 export const THREAD_DETAIL_QUERY_KEY = ["thread-detail"] as const;
+
+export function buildReplyHeaders(email: Pick<JMAPEmail, "messageId" | "references">): {
+  inReplyTo?: string[];
+  references?: string[];
+} {
+  const messageIds = (email.messageId ?? []).filter((id) => id.trim().length > 0);
+  const refsSet = new Set<string>();
+  for (const id of email.references ?? []) {
+    if (id.trim().length > 0) refsSet.add(id);
+  }
+  for (const id of messageIds) {
+    refsSet.add(id);
+  }
+  const references = [...refsSet];
+  return {
+    ...(messageIds.length > 0 ? { inReplyTo: messageIds } : {}),
+    ...(references.length > 0 ? { references } : {}),
+  };
+}
 
 export function allInboxesQueryKey(filterKey: string) {
   return ["threads", "all", "inbox", filterKey] as const;

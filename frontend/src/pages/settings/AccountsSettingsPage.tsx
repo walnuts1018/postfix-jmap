@@ -33,6 +33,9 @@ function AccountCard({ account }: { account: MailAccount }) {
       void queryClient.invalidateQueries({ queryKey: ACCOUNTS_QUERY_KEY });
       showMessage(t("common.saved"));
     },
+    onError: (err: unknown) => {
+      showMessage(err instanceof Error ? err.message : t("common.tryAgain"));
+    },
   });
 
   const deleteMutation = useMutation({
@@ -40,6 +43,9 @@ function AccountCard({ account }: { account: MailAccount }) {
     onSuccess: () => {
       setConfirmOpen(false);
       void queryClient.invalidateQueries({ queryKey: ACCOUNTS_QUERY_KEY });
+    },
+    onError: (err: unknown) => {
+      showMessage(err instanceof Error ? err.message : t("common.tryAgain"));
     },
   });
 
@@ -98,9 +104,18 @@ function AccountCard({ account }: { account: MailAccount }) {
         </>
       ) : (
         <p className={styles.sectionDesc}>
-          {account.role === "read_only"
-            ? t("accounts.readOnlyNotice")
-            : t("accounts.delegateNotice")}
+          {(() => {
+            switch (account.role) {
+              case "owner":
+                return null;
+              case "read_only":
+                return t("accounts.readOnlyNotice");
+              case "sender_only":
+                return t("accounts.senderOnlyNotice");
+              case "delegate":
+                return t("accounts.delegateNotice");
+            }
+          })()}
         </p>
       )}
 

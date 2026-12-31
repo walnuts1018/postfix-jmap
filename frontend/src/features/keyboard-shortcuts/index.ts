@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 export { KeyboardShortcutsDialog } from "./KeyboardShortcutsDialog.tsx";
 
@@ -32,6 +32,11 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 export function useMailKeyboardShortcuts(handlers: MailShortcutHandlers) {
+  const handlersRef = useRef(handlers);
+  useEffect(() => {
+    handlersRef.current = handlers;
+  });
+
   useEffect(() => {
     if (!handlers.enabled) return;
 
@@ -39,13 +44,14 @@ export function useMailKeyboardShortcuts(handlers: MailShortcutHandlers) {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (isEditableTarget(event.target)) return;
 
+      const current = handlersRef.current;
       const { key, shiftKey } = event;
       if (key === "j") {
         event.preventDefault();
-        handlers.onNext?.();
+        current.onNext?.();
       } else if (key === "k") {
         event.preventDefault();
-        handlers.onPrev?.();
+        current.onPrev?.();
       } else if (key === "Enter" || key === "o") {
         if (
           event.target instanceof HTMLButtonElement ||
@@ -54,49 +60,49 @@ export function useMailKeyboardShortcuts(handlers: MailShortcutHandlers) {
           return;
         }
         event.preventDefault();
-        handlers.onOpen?.();
+        current.onOpen?.();
       } else if (key === "Escape" || key === "u") {
-        handlers.onBack?.();
+        current.onBack?.();
       } else if (key === "x") {
         event.preventDefault();
-        handlers.onToggleSelect?.();
+        current.onToggleSelect?.();
       } else if (key === "c") {
         event.preventDefault();
-        handlers.onCompose?.();
+        current.onCompose?.();
       } else if (key === "r") {
         event.preventDefault();
-        handlers.onReply?.();
+        current.onReply?.();
       } else if (key === "a") {
         event.preventDefault();
-        handlers.onReplyAll?.();
+        current.onReplyAll?.();
       } else if (key === "f") {
         event.preventDefault();
-        handlers.onForward?.();
+        current.onForward?.();
       } else if (key === "e") {
         event.preventDefault();
-        handlers.onArchive?.();
+        current.onArchive?.();
       } else if (key === "#") {
         event.preventDefault();
-        handlers.onTrash?.();
+        current.onTrash?.();
       } else if (key === "s") {
         event.preventDefault();
-        handlers.onToggleStar?.();
+        current.onToggleStar?.();
       } else if (shiftKey && (key === "I" || key === "i")) {
         event.preventDefault();
-        handlers.onMarkRead?.();
+        current.onMarkRead?.();
       } else if (shiftKey && (key === "U" || key === "u")) {
         event.preventDefault();
-        handlers.onMarkUnread?.();
+        current.onMarkUnread?.();
       } else if (key === "/") {
         event.preventDefault();
-        handlers.onFocusSearch?.();
+        current.onFocusSearch?.();
       } else if (key === "?") {
         event.preventDefault();
-        handlers.onOpenHelp?.();
+        current.onOpenHelp?.();
       }
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handlers]);
+  }, [handlers.enabled]);
 }

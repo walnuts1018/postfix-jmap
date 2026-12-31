@@ -56,6 +56,9 @@ export interface JMAPEmail {
   to: JMAPAddress[];
   cc: JMAPAddress[];
   bcc?: JMAPAddress[];
+  messageId?: string[];
+  inReplyTo?: string[];
+  references?: string[];
   subject: string;
   preview: string;
   hasAttachment: boolean;
@@ -109,6 +112,7 @@ export interface ThreadListItemData {
   accountDisplayName: string;
   email: JMAPEmail;
   threadMessageCount: number;
+  threadEmailIds: string[];
 }
 
 export interface ThreadQueryResult {

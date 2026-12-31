@@ -276,6 +276,7 @@
     "deleteAddress": "Delete address",
     "deleteConfirmDescription": "Deleting {{address}} permanently reserves the address and disables access.",
     "readOnlyNotice": "You can read messages on this address",
+    "senderOnlyNotice": "You can send messages from this address",
     "delegateNotice": "You can access this shared address",
     "sharing": "Sharing (ZITADEL Grant)",
     "zitadelSub": "ZITADEL sub",

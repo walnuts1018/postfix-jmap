@@ -98,6 +98,10 @@ export function UndoSnackbarProvider({ children }: { children: ReactNode }) {
 
   const scheduleUndoableAction = useCallback(
     (options: UndoActionOptions) => {
+      // Flush prior pending commits before taking the next optimistic snapshot so
+      // an undo on a later action cannot revert an earlier committed change.
+      flushAll();
+
       const durationMs = options.durationMs ?? 5000;
       options.onOptimistic?.();
 
@@ -124,10 +128,12 @@ export function UndoSnackbarProvider({ children }: { children: ReactNode }) {
             window.clearTimeout(entry.timer);
             pendingRef.current.delete(id);
             options.onUndo();
+          } else {
+            flushCommit(id);
           }
         });
     },
-    [flushCommit, hostState, t],
+    [flushAll, flushCommit, hostState, t],
   );
 
   const value = useMemo<UndoSnackbarContextValue>(

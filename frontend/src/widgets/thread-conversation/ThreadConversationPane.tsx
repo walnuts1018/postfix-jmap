@@ -11,10 +11,11 @@ import {
   MenuTrigger,
   TopAppBar,
 } from "@kyralabs/m3exp-web/react";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useUndoSnackbar } from "#/app/providers";
+import { buildReplyHeaders } from "#/entities/mail";
 import { findMailboxByRole } from "#/entities/mailbox";
 import {
   downloadBlobUrl,
@@ -37,6 +38,7 @@ interface ThreadConversationPaneProps {
   isLoading: boolean;
   isError: boolean;
   isDarkTheme: boolean;
+  isTrashFolder?: boolean;
   showBackButton: boolean;
   onBack: () => void;
   onArchive: (emailIds: string[]) => void;
@@ -52,6 +54,75 @@ interface ThreadConversationPaneProps {
   onSent?: () => void;
 }
 
+function MessageHtmlBody({
+  accountId,
+  attachments,
+  rawHtml,
+  isDarkTheme,
+  forceLightBg,
+}: {
+  accountId: string | undefined;
+  attachments: JMAPEmail["attachments"];
+  rawHtml: string;
+  isDarkTheme: boolean;
+  forceLightBg: boolean;
+}) {
+  const inlineParts = useMemo(
+    () =>
+      attachments.filter((att): att is typeof att & { cid: string; blobId: string } =>
+        Boolean(att.cid && att.blobId && att.type.startsWith("image/")),
+      ),
+    [attachments],
+  );
+  const [cidMap, setCidMap] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!accountId || inlineParts.length === 0) return;
+    let cancelled = false;
+    void Promise.all(
+      inlineParts.map(async (part) => {
+        try {
+          const url = downloadBlobUrl(accountId, part.blobId, part.name || part.cid, part.type);
+          const res = await fetch(url, { credentials: "same-origin" });
+          if (!res.ok) return null;
+          const blob = await res.blob();
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              if (typeof reader.result === "string") resolve(reader.result);
+              else reject(new Error("Invalid reader result"));
+            };
+            reader.onerror = () => reject(new Error("Failed to read inline image"));
+            reader.readAsDataURL(blob);
+          });
+          return [part.cid.replace(/^<|>$/g, ""), dataUrl] as const;
+        } catch {
+          return null;
+        }
+      }),
+    ).then((entries) => {
+      if (cancelled) return;
+      const map: Record<string, string> = {};
+      for (const entry of entries) {
+        if (entry) map[entry[0]] = entry[1];
+      }
+      setCidMap(map);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId, inlineParts]);
+
+  return (
+    <HtmlEmailFrame
+      rawHtml={rawHtml}
+      isDarkTheme={isDarkTheme}
+      forceLightBg={forceLightBg}
+      cidMap={cidMap}
+    />
+  );
+}
+
 export function ThreadConversationPane({
   account,
   mailboxes,
@@ -59,6 +130,7 @@ export function ThreadConversationPane({
   isLoading,
   isError,
   isDarkTheme,
+  isTrashFolder = false,
   showBackButton,
   onBack,
   onArchive,
@@ -146,6 +218,7 @@ export function ThreadConversationPane({
         to: [recipient],
         subject: /^re:/i.test(subject) ? subject : `Re: ${subject}`,
         textBody: inlineReplyText,
+        ...buildReplyHeaders(latest),
         draftMailboxId: draftMb.id,
         sentMailboxId: sentMb.id,
       });
@@ -177,8 +250,11 @@ export function ThreadConversationPane({
             <IconButton aria-label={t("mail.actions.archive")} onPress={() => onArchive(allIds)}>
               <Icon name="archive" />
             </IconButton>
-            <IconButton aria-label={t("mail.actions.delete")} onPress={() => onTrash(allIds)}>
-              <Icon name="delete" />
+            <IconButton
+              aria-label={isTrashFolder ? t("mail.deletePermanently") : t("mail.actions.delete")}
+              onPress={() => onTrash(allIds)}
+            >
+              <Icon name={isTrashFolder ? "delete_forever" : "delete"} />
             </IconButton>
             <IconButton
               aria-label={t("mail.actions.markUnread")}
@@ -287,7 +363,9 @@ export function ThreadConversationPane({
                   <>
                     <div className={styles.bodyArea}>
                       {htmlContent ? (
-                        <HtmlEmailFrame
+                        <MessageHtmlBody
+                          accountId={account?.id}
+                          attachments={msg.attachments}
                           rawHtml={htmlContent}
                           isDarkTheme={isDarkTheme}
                           forceLightBg={forceLightBg}

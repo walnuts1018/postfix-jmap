@@ -25,6 +25,7 @@ interface ThreadListItemProps {
   density: DensityMode;
   swipeRightAction: SwipeAction;
   swipeLeftAction: SwipeAction;
+  isTrashFolder?: boolean;
   onOpen: (item: ThreadListItemData) => void;
   onToggleSelect: (item: ThreadListItemData) => void;
   onToggleStar: (item: ThreadListItemData) => void;
@@ -76,6 +77,7 @@ export function ThreadListItem({
   density,
   swipeRightAction,
   swipeLeftAction,
+  isTrashFolder = false,
   onOpen,
   onToggleSelect,
   onToggleStar,
@@ -99,6 +101,7 @@ export function ThreadListItem({
   const dragXRef = useRef(0);
   const slideTimerRef = useRef<number | null>(null);
   const collapseTimerRef = useRef<number | null>(null);
+  const resetTimerRef = useRef<number | null>(null);
 
   const [phase, setPhase] = useState<SwipePhase>("idle");
   const [dragX, setDragX] = useState(0);
@@ -109,6 +112,7 @@ export function ThreadListItem({
     return () => {
       if (slideTimerRef.current !== null) window.clearTimeout(slideTimerRef.current);
       if (collapseTimerRef.current !== null) window.clearTimeout(collapseTimerRef.current);
+      if (resetTimerRef.current !== null) window.clearTimeout(resetTimerRef.current);
     };
   }, []);
 
@@ -139,6 +143,12 @@ export function ThreadListItem({
         setPhase("collapsing");
         collapseTimerRef.current = window.setTimeout(() => {
           onSwipeAction(item, action);
+          // Failsafe: if the row stays mounted (e.g. missing archive mailbox), restore it.
+          resetTimerRef.current = window.setTimeout(() => {
+            setPhase("idle");
+            setExitDir(null);
+            setDragX(0);
+          }, 250);
         }, COLLAPSE_MS);
       }, SLIDE_OUT_MS);
     },
@@ -416,10 +426,10 @@ export function ThreadListItem({
               <IconButton
                 size="s"
                 variant="standard"
-                aria-label={t("mail.actions.delete")}
+                aria-label={isTrashFolder ? t("mail.deletePermanently") : t("mail.actions.delete")}
                 onPress={() => triggerAnimatedAction("trash", "left")}
               >
-                <Icon name="delete" />
+                <Icon name={isTrashFolder ? "delete_forever" : "delete"} />
               </IconButton>
               <IconButton
                 size="s"

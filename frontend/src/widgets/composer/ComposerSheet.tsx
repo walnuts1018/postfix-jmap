@@ -4,10 +4,13 @@ import {
   Icon,
   IconButton,
   InputChip,
+  Menu,
+  MenuItem,
+  MenuTrigger,
   TextField,
   useWindowSizeClass,
 } from "@kyralabs/m3exp-web/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useUndoSnackbar } from "#/app/providers";
@@ -20,7 +23,7 @@ import {
   sendEmail,
   uploadBlob,
 } from "#/shared/api";
-import { formatBytes, htmlToPlainText, sanitizeComposerHtml } from "#/shared/lib";
+import { formatBytes, htmlToPlainText, plainTextToHtml, sanitizeComposerHtml } from "#/shared/lib";
 
 import { RichTextEditor } from "./RichTextEditor.tsx";
 
@@ -73,14 +76,26 @@ export function ComposerSheet({
   const sizeClass = useWindowSizeClass();
   const isCompact = sizeClass.widthClass === "compact" || sizeClass.widthClass === "medium";
 
-  const [accountId] = useState(initial?.accountId || defaultAccountId);
+  const sendableAccounts = useMemo(
+    () => accounts.filter((a) => a.role !== "read_only"),
+    [accounts],
+  );
+  const initialAccountId =
+    sendableAccounts.find((a) => a.id === initial?.accountId)?.id ??
+    sendableAccounts.find((a) => a.id === defaultAccountId)?.id ??
+    sendableAccounts[0]?.id ??
+    "";
+
+  const [accountId, setAccountId] = useState(initialAccountId);
   const [to, setTo] = useState(initial?.to ?? "");
   const [cc, setCc] = useState(initial?.cc ?? "");
   const [showCcBcc, setShowCcBcc] = useState(Boolean(initial?.cc));
   const [bcc, setBcc] = useState("");
   const [subject, setSubject] = useState(initial?.subject ?? "");
   const [editorMode, setEditorMode] = useState<"rich" | "plain">("rich");
-  const [htmlBody, setHtmlBody] = useState(initial?.htmlBody ?? "");
+  const [htmlBody, setHtmlBody] = useState(
+    initial?.htmlBody ?? (initial?.plainBody ? plainTextToHtml(initial.plainBody) : ""),
+  );
   const [plainBody, setPlainBody] = useState(initial?.plainBody ?? "");
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -94,7 +109,8 @@ export function ComposerSheet({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const draftTimerRef = useRef<number | null>(null);
 
-  const activeAccount = accounts.find((a) => a.id === accountId) ?? accounts[0];
+  const activeAccount =
+    sendableAccounts.find((a) => a.id === accountId) ?? sendableAccounts[0] ?? accounts[0];
   const mailboxes = activeAccount ? mailboxesByAccount[activeAccount.id] : undefined;
   const draftMailbox = findMailboxByRole(mailboxes, "drafts");
   const sentMailbox = findMailboxByRole(mailboxes, "sent");
@@ -260,6 +276,40 @@ export function ComposerSheet({
   const composerContent = (
     <>
       <div className={styles.fields}>
+        {sendableAccounts.length > 1 && activeAccount ? (
+          <div className={styles.toRow}>
+            <MenuTrigger>
+              <Button
+                variant="outlined"
+                size="s"
+                trailingIcon={<Icon name="expand_more" />}
+                aria-label={t("mail.headers.from")}
+              >
+                {`${t("mail.headers.from")}: ${activeAccount.address}`}
+              </Button>
+              <Menu
+                aria-label={t("mail.headers.from")}
+                selectionMode="single"
+                selectedKeys={[activeAccount.id]}
+                onAction={(key) => {
+                  const nextId = String(key);
+                  if (nextId !== accountId) {
+                    setAccountId(nextId);
+                    draftIdRef.current = undefined;
+                    lastSavedPayloadRef.current = "";
+                    setDraftState("idle");
+                  }
+                }}
+              >
+                {sendableAccounts.map((acc) => (
+                  <MenuItem key={acc.id} id={acc.id}>
+                    {acc.displayName ? `${acc.displayName} (${acc.address})` : acc.address}
+                  </MenuItem>
+                ))}
+              </Menu>
+            </MenuTrigger>
+          </div>
+        ) : null}
         <div className={styles.toRow}>
           <TextField
             className={styles.toField}
@@ -315,6 +365,8 @@ export function ComposerSheet({
         onModeChange={(next) => {
           if (next === "plain" && editorMode === "rich") {
             setPlainBody(htmlToPlainText(htmlBody));
+          } else if (next === "rich" && editorMode === "plain") {
+            setHtmlBody(plainTextToHtml(plainBody));
           }
           setEditorMode(next);
         }}

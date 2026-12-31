@@ -1,63 +1,64 @@
 import { useCallback, useMemo, useState } from "react";
 
-export interface SelectedMailItem {
+export interface SelectedThreadEntry {
   accountId: string;
-  emailId: string;
   threadId: string;
+  emailIds: string[];
 }
 
-export function selectionKey(accountId: string, emailId: string): string {
-  return `${accountId}::${emailId}`;
-}
-
-export function parseSelectionKey(key: string): { accountId: string; emailId: string } {
-  const idx = key.indexOf("::");
-  if (idx === -1) return { accountId: "", emailId: key };
-  return { accountId: key.slice(0, idx), emailId: key.slice(idx + 2) };
+export function selectionKey(accountId: string, threadId: string): string {
+  return `${accountId}::${threadId}`;
 }
 
 export function useMailSelection() {
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
+  const [selectedMap, setSelectedMap] = useState<Map<string, SelectedThreadEntry>>(() => new Map());
 
-  const toggle = useCallback((accountId: string, emailId: string) => {
-    const key = selectionKey(accountId, emailId);
-    setSelectedKeys((prev) => {
-      const next = new Set(prev);
+  const toggle = useCallback((accountId: string, threadId: string, emailIds: string[]) => {
+    const key = selectionKey(accountId, threadId);
+    setSelectedMap((prev) => {
+      const next = new Map(prev);
       if (next.has(key)) next.delete(key);
-      else next.add(key);
+      else next.set(key, { accountId, threadId, emailIds });
       return next;
     });
   }, []);
 
-  const selectAll = useCallback((items: Array<{ accountId: string; emailId: string }>) => {
-    setSelectedKeys(new Set(items.map((i) => selectionKey(i.accountId, i.emailId))));
+  const selectAll = useCallback((items: SelectedThreadEntry[]) => {
+    const next = new Map<string, SelectedThreadEntry>();
+    for (const item of items) {
+      next.set(selectionKey(item.accountId, item.threadId), item);
+    }
+    setSelectedMap(next);
   }, []);
 
   const clear = useCallback(() => {
-    setSelectedKeys(new Set());
+    setSelectedMap(new Map());
   }, []);
 
   const isSelected = useCallback(
-    (accountId: string, emailId: string) => selectedKeys.has(selectionKey(accountId, emailId)),
-    [selectedKeys],
+    (accountId: string, threadId: string) => selectedMap.has(selectionKey(accountId, threadId)),
+    [selectedMap],
   );
 
-  const selectedCount = selectedKeys.size;
+  const selectedCount = selectedMap.size;
 
   const groupedByAccount = useMemo(() => {
-    const map = new Map<string, string[]>();
-    for (const key of selectedKeys) {
-      const { accountId, emailId } = parseSelectionKey(key);
-      if (!accountId || !emailId) continue;
-      const arr = map.get(accountId) ?? [];
-      arr.push(emailId);
-      map.set(accountId, arr);
+    const map = new Map<string, Set<string>>();
+    for (const entry of selectedMap.values()) {
+      const set = map.get(entry.accountId) ?? new Set<string>();
+      for (const id of entry.emailIds) {
+        if (id) set.add(id);
+      }
+      map.set(entry.accountId, set);
     }
-    return map;
-  }, [selectedKeys]);
+    const result = new Map<string, string[]>();
+    for (const [accountId, set] of map.entries()) {
+      result.set(accountId, [...set]);
+    }
+    return result;
+  }, [selectedMap]);
 
   return {
-    selectedKeys,
     selectedCount,
     groupedByAccount,
     isSelected,

@@ -11,6 +11,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useUndoSnackbar } from "#/app/providers";
 import { deleteAccountGrant, listAccountGrants, upsertAccountGrant } from "#/shared/api";
 
 import styles from "./AccountGrantsPanel.module.css";
@@ -21,6 +22,7 @@ interface AccountGrantsPanelProps {
 
 export function AccountGrantsPanel({ accountId }: AccountGrantsPanelProps) {
   const { t } = useTranslation();
+  const { showMessage } = useUndoSnackbar();
   const queryClient = useQueryClient();
   const [sub, setSub] = useState("");
   const [role, setRole] = useState<"delegate" | "read_only">("delegate");
@@ -37,12 +39,18 @@ export function AccountGrantsPanel({ accountId }: AccountGrantsPanelProps) {
       setSub("");
       void queryClient.invalidateQueries({ queryKey: grantsQueryKey });
     },
+    onError: (err: unknown) => {
+      showMessage(err instanceof Error ? err.message : t("common.tryAgain"));
+    },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (zitadelSub: string) => deleteAccountGrant(accountId, zitadelSub),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: grantsQueryKey });
+    },
+    onError: (err: unknown) => {
+      showMessage(err instanceof Error ? err.message : t("common.tryAgain"));
     },
   });
 

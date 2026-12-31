@@ -276,6 +276,7 @@
     "deleteAddress": "アドレスを削除",
     "deleteConfirmDescription": "{{address}}を削除すると、このアドレスは恒久的に予約され、アクセスできなくなります。",
     "readOnlyNotice": "このアドレスは閲覧のみ許可されています",
+    "senderOnlyNotice": "このアドレスからは送信のみ許可されています",
     "delegateNotice": "この共有アドレスにアクセスできます",
     "sharing": "共有（ZITADEL Grant）",
     "zitadelSub": "ZITADEL sub",

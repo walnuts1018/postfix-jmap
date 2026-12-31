@@ -11,7 +11,7 @@ import {
   PullToRefresh,
   SearchBar,
 } from "@kyralabs/m3exp-web/react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -44,12 +44,13 @@ interface ThreadListPaneProps {
   activeThreadKey?: string;
   focusedIndex: number;
   selectedCount: number;
-  isItemSelected: (accountId: string, emailId: string) => boolean;
+  isItemSelected: (accountId: string, threadId: string) => boolean;
   searchQuery: string;
   activeFilters: Set<QuickFilter>;
   density: DensityMode;
   swipeRightAction: SwipeAction;
   swipeLeftAction: SwipeAction;
+  isTrashFolder?: boolean;
   showMenuButton?: boolean;
   showRefreshButton?: boolean;
   activeAccountId?: string;
@@ -94,6 +95,7 @@ export function ThreadListPane({
   density,
   swipeRightAction,
   swipeLeftAction,
+  isTrashFolder = false,
   showMenuButton = false,
   showRefreshButton = true,
   activeAccountId = "all",
@@ -120,6 +122,17 @@ export function ThreadListPane({
 }: ThreadListPaneProps) {
   const { t } = useTranslation();
   const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  const focusedItem = items[focusedIndex];
+  const focusedKey = focusedItem ? `${focusedItem.accountId}::${focusedItem.email.threadId}` : null;
+
+  useEffect(() => {
+    if (!focusedKey) return;
+    const container = scrollRef.current;
+    if (!container) return;
+    const el = container.querySelector<HTMLElement>(`[data-focused="true"]`);
+    el?.scrollIntoView({ block: "nearest" });
+  }, [focusedKey]);
 
   return (
     <div className={styles.pane}>
@@ -289,17 +302,21 @@ export function ThreadListPane({
               {items.map((item, idx) => {
                 const key = `${item.accountId}::${item.email.threadId}`;
                 return (
-                  <li key={`${item.accountId}::${item.email.id}`}>
+                  <li
+                    key={`${item.accountId}::${item.email.threadId}`}
+                    data-focused={idx === focusedIndex ? "true" : undefined}
+                  >
                     <ThreadListItem
                       item={item}
                       allAccounts={allAccounts}
                       showAccountBadge={showAccountBadge}
                       isActive={activeThreadKey === key}
-                      isSelected={isItemSelected(item.accountId, item.email.id)}
+                      isSelected={isItemSelected(item.accountId, item.email.threadId)}
                       isFocused={idx === focusedIndex}
                       density={density}
                       swipeRightAction={swipeRightAction}
                       swipeLeftAction={swipeLeftAction}
+                      isTrashFolder={isTrashFolder}
                       onOpen={onOpenThread}
                       onToggleSelect={onToggleSelect}
                       onToggleStar={onToggleStar}
@@ -360,8 +377,13 @@ export function ThreadListPane({
                 </Menu>
               </MenuTrigger>
             ) : null}
-            <IconButton aria-label={t("mail.moveSelectedToTrash")} onPress={onBulkTrash}>
-              <Icon name="delete" />
+            <IconButton
+              aria-label={
+                isTrashFolder ? t("mail.deletePermanently") : t("mail.moveSelectedToTrash")
+              }
+              onPress={onBulkTrash}
+            >
+              <Icon name={isTrashFolder ? "delete_forever" : "delete"} />
             </IconButton>
             <IconButton aria-label={t("mail.clearSelection")} onPress={onClearSelection}>
               <Icon name="close" />

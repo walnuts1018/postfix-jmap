@@ -4,7 +4,7 @@ import {
   useListDetailPaneScaffoldNavigator,
   useWindowSizeClass,
 } from "@kyralabs/m3exp-web/react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { useAccountsQuery } from "#/entities/account";
 import {
   allInboxesQueryKey,
+  buildReplyHeaders,
   mailboxThreadsQueryKey,
   searchThreadsQueryKey,
   threadMessagesQueryKey,
@@ -79,11 +80,11 @@ export function MailWorkspacePage({
   const { density, swipeRight, swipeLeft, shortcutsEnabled } = useAppearancePrefs();
 
   const [searchInput, setSearchInput] = useState(initialSearch);
+  const [debouncedSearch, setDebouncedSearch] = useState(initialSearch);
   const [activeFilters, setActiveFilters] = useState<Set<QuickFilter>>(() =>
     initialFilter ? new Set([initialFilter]) : new Set(),
   );
   const [focusedIndex, setFocusedIndex] = useState(0);
-  const [limit, setLimit] = useState(50);
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerSessionId, setComposerSessionId] = useState(0);
   const [composerInitial, setComposerInitial] = useState<ComposerInitialState | null>(null);
@@ -96,7 +97,20 @@ export function MailWorkspacePage({
 
   useEffect(() => {
     setSearchInput(initialSearch);
+    setDebouncedSearch(initialSearch);
   }, [initialSearch]);
+
+  useEffect(() => {
+    if (searchInput === debouncedSearch) return;
+    if (searchInput === "") {
+      setDebouncedSearch("");
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput);
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [debouncedSearch, searchInput]);
 
   useJmapEventSource(true);
 
@@ -109,7 +123,7 @@ export function MailWorkspacePage({
   const actions = useOptimisticMailActions(mailboxesByAccount);
 
   const effectiveFilter = useMemo<EmailQueryFilter>(() => {
-    const parsed = parseSearchQuery(searchInput);
+    const parsed = parseSearchQuery(debouncedSearch);
     const filter = buildFilterFromSearch({
       ...parsed,
       ...(activeFilters.has("unread") ? { unread: true } : {}),
@@ -120,7 +134,7 @@ export function MailWorkspacePage({
       filter.inMailbox = mailboxId;
     }
     return filter;
-  }, [activeFilters, mailboxId, mode, searchInput]);
+  }, [activeFilters, debouncedSearch, mailboxId, mode]);
 
   const filterKey = useMemo(() => serializeFilterKey(effectiveFilter), [effectiveFilter]);
 
@@ -129,29 +143,60 @@ export function MailWorkspacePage({
     [accountId, accounts],
   );
 
-  const listQuery = useQuery({
+  const PAGE_SIZE = 50;
+  const listQuery = useInfiniteQuery({
     queryKey:
       mode === "all-inbox"
         ? allInboxesQueryKey(filterKey)
         : mode === "mailbox" && accountId && mailboxId
-          ? mailboxThreadsQueryKey(accountId, mailboxId, `${filterKey}:${limit}`)
+          ? mailboxThreadsQueryKey(accountId, mailboxId, filterKey)
           : searchThreadsQueryKey(mode === "account-search" ? (accountId ?? "") : "all", filterKey),
     enabled: accounts.length > 0 && mailboxesQuery.isSuccess,
-    queryFn: async (): Promise<{ items: ThreadListItemData[]; total: number | null }> => {
+    initialPageParam: 0,
+    queryFn: async ({
+      pageParam,
+    }): Promise<{
+      items: ThreadListItemData[];
+      total: number | null;
+      nextPosition: number | null;
+    }> => {
       if (mode === "all-inbox" || mode === "all-search") {
-        const items = await queryAllAccountsMail(accounts, mailboxesByAccount, effectiveFilter, 40);
-        return { items, total: items.length };
+        const items = await queryAllAccountsMail(
+          accounts,
+          mailboxesByAccount,
+          effectiveFilter,
+          40,
+          mode === "all-inbox" ? "inbox" : "all",
+        );
+        return { items, total: items.length, nextPosition: null };
       }
-      if (!activeAccount) return { items: [], total: 0 };
-      const res = await queryThreadsWithEmails(activeAccount, effectiveFilter, limit, 0);
-      return { items: res.items, total: res.total };
+      if (!activeAccount) return { items: [], total: 0, nextPosition: null };
+      const res = await queryThreadsWithEmails(
+        activeAccount,
+        effectiveFilter,
+        PAGE_SIZE,
+        pageParam,
+      );
+      const loaded = pageParam + res.items.length;
+      const nextPosition =
+        res.total !== null && loaded < res.total && res.items.length > 0 ? loaded : null;
+      return { items: res.items, total: res.total, nextPosition };
     },
+    getNextPageParam: (lastPage) => lastPage.nextPosition,
   });
 
-  const items = listQuery.data?.items ?? [];
-  const total = listQuery.data?.total ?? null;
-  const hasMore =
-    (mode === "mailbox" || mode === "account-search") && total !== null && items.length < total;
+  const items = useMemo(
+    () => listQuery.data?.pages.flatMap((page) => page.items) ?? [],
+    [listQuery.data],
+  );
+  const clampedFocusedIndex = items.length === 0 ? 0 : Math.min(focusedIndex, items.length - 1);
+  const hasMore = listQuery.hasNextPage;
+
+  const currentMailbox = useMemo(() => {
+    if (mode !== "mailbox" || !activeAccount || !mailboxId) return undefined;
+    return (mailboxesByAccount[activeAccount.id] ?? []).find((m) => m.id === mailboxId);
+  }, [activeAccount, mailboxId, mailboxesByAccount, mode]);
+  const isTrashFolder = currentMailbox?.role === "trash" || currentMailbox?.role === "junk";
 
   const detailAccountId = accountId ?? activeAccount?.id ?? "";
   const detailQuery = useQuery({
@@ -205,7 +250,7 @@ export function MailWorkspacePage({
         });
       }
       if (!item.email.keywords["$seen"]) {
-        void actions.setKeywords(item.accountId, [item.email.id], { $seen: true });
+        void actions.setKeywords(item.accountId, item.threadEmailIds, { $seen: true });
       }
     },
     [actions, mailboxId, mode, navigate, searchInput],
@@ -266,9 +311,20 @@ export function MailWorkspacePage({
     });
   }, []);
 
+  const removeEmails = useCallback(
+    (grouped: Map<string, string[]>, onDone?: () => void) => {
+      if (isTrashFolder) {
+        actions.deletePermanently(grouped, onDone);
+      } else {
+        actions.trashEmails(grouped, onDone);
+      }
+    },
+    [actions, isTrashFolder],
+  );
+
   const handleSwipeAction = useCallback(
     (item: ThreadListItemData, action: SwipeAction) => {
-      const grouped = new Map([[item.accountId, [item.email.id]]]);
+      const grouped = new Map([[item.accountId, item.threadEmailIds]]);
       const isCurrentThread =
         item.accountId === detailAccountId && item.email.threadId === threadId;
       const afterRemove = isCurrentThread ? handleBackToList : undefined;
@@ -277,10 +333,10 @@ export function MailWorkspacePage({
           actions.archiveEmails(grouped, afterRemove);
           break;
         case "trash":
-          actions.trashEmails(grouped, afterRemove);
+          removeEmails(grouped, afterRemove);
           break;
         case "toggleRead":
-          void actions.setKeywords(item.accountId, [item.email.id], {
+          void actions.setKeywords(item.accountId, item.threadEmailIds, {
             $seen: !item.email.keywords["$seen"],
           });
           break;
@@ -293,7 +349,7 @@ export function MailWorkspacePage({
           break;
       }
     },
-    [actions, detailAccountId, handleBackToList, threadId],
+    [actions, detailAccountId, handleBackToList, removeEmails, threadId],
   );
 
   const openComposer = useCallback((init?: ComposerInitialState) => {
@@ -327,6 +383,7 @@ export function MailWorkspacePage({
         cc: ccList.join(", "),
         subject: /^re:/i.test(subject) ? subject : `Re: ${subject}`,
         plainBody: draftText ?? "",
+        ...buildReplyHeaders(email),
         titleKey: replyMode === "replyAll" ? "composer.replyAllTitle" : "composer.replyTitle",
       });
     },
@@ -366,7 +423,7 @@ export function MailWorkspacePage({
     onNext: () => setFocusedIndex((i) => Math.min(Math.max(0, items.length - 1), i + 1)),
     onPrev: () => setFocusedIndex((i) => Math.max(0, i - 1)),
     onOpen: () => {
-      const target = items[focusedIndex];
+      const target = items[clampedFocusedIndex];
       if (target) handleOpenThread(target);
     },
     onBack: () => {
@@ -374,8 +431,8 @@ export function MailWorkspacePage({
       else if (threadId) handleBackToList();
     },
     onToggleSelect: () => {
-      const target = items[focusedIndex];
-      if (target) selection.toggle(target.accountId, target.email.id);
+      const target = items[clampedFocusedIndex];
+      if (target) selection.toggle(target.accountId, target.email.threadId, target.threadEmailIds);
     },
     onCompose: () => openComposer({ accountId: detailAccountId }),
     onReply: () => {
@@ -398,20 +455,26 @@ export function MailWorkspacePage({
           new Map([[detailAccountId, detailMessages.map((m) => m.id)]]),
           handleBackToList,
         );
+      } else {
+        const target = items[clampedFocusedIndex];
+        if (target) actions.archiveEmails(new Map([[target.accountId, target.threadEmailIds]]));
       }
     },
     onTrash: () => {
       if (selection.selectedCount > 0) {
-        actions.trashEmails(selection.groupedByAccount, () => selection.clear());
+        removeEmails(selection.groupedByAccount, () => selection.clear());
       } else if (threadId && detailMessages.length > 0) {
-        actions.trashEmails(
+        removeEmails(
           new Map([[detailAccountId, detailMessages.map((m) => m.id)]]),
           handleBackToList,
         );
+      } else {
+        const target = items[clampedFocusedIndex];
+        if (target) removeEmails(new Map([[target.accountId, target.threadEmailIds]]));
       }
     },
     onToggleStar: () => {
-      const target = items[focusedIndex];
+      const target = items[clampedFocusedIndex];
       if (target) {
         void actions.setKeywords(target.accountId, [target.email.id], {
           $flagged: !target.email.keywords["$flagged"],
@@ -498,9 +561,9 @@ export function MailWorkspacePage({
               isRefreshing={isManualRefreshing}
               isError={listQuery.isError}
               hasMore={hasMore}
-              isLoadingMore={listQuery.isPlaceholderData}
+              isLoadingMore={listQuery.isFetchingNextPage}
               activeThreadKey={activeThreadKey}
-              focusedIndex={focusedIndex}
+              focusedIndex={clampedFocusedIndex}
               selectedCount={selection.selectedCount}
               isItemSelected={selection.isSelected}
               searchQuery={searchInput}
@@ -508,6 +571,7 @@ export function MailWorkspacePage({
               density={density}
               swipeRightAction={swipeRight}
               swipeLeftAction={swipeLeft}
+              isTrashFolder={isTrashFolder}
               showMenuButton={isSinglePane}
               showRefreshButton={!isSinglePane}
               activeAccountId={
@@ -532,6 +596,7 @@ export function MailWorkspacePage({
               onManageAccounts={() => void navigate({ to: "/settings/accounts" })}
               onSearchChange={setSearchInput}
               onSearchSubmit={(q) => {
+                setDebouncedSearch(q);
                 void navigate({
                   to: "/mail/all/search",
                   search: { q },
@@ -539,12 +604,20 @@ export function MailWorkspacePage({
               }}
               onToggleFilter={handleToggleFilter}
               onRefresh={handleManualRefresh}
-              onLoadMore={() => setLimit((prev) => prev + 50)}
+              onLoadMore={() => {
+                void listQuery.fetchNextPage();
+              }}
               onOpenThread={handleOpenThread}
-              onToggleSelect={(item) => selection.toggle(item.accountId, item.email.id)}
+              onToggleSelect={(item) =>
+                selection.toggle(item.accountId, item.email.threadId, item.threadEmailIds)
+              }
               onSelectAll={() =>
                 selection.selectAll(
-                  items.map((i) => ({ accountId: i.accountId, emailId: i.email.id })),
+                  items.map((i) => ({
+                    accountId: i.accountId,
+                    threadId: i.email.threadId,
+                    emailIds: i.threadEmailIds,
+                  })),
                 )
               }
               onClearSelection={selection.clear}
@@ -570,7 +643,7 @@ export function MailWorkspacePage({
                 actions.archiveEmails(selection.groupedByAccount, () => selection.clear());
               }}
               onBulkTrash={() => {
-                actions.trashEmails(selection.groupedByAccount, () => selection.clear());
+                removeEmails(selection.groupedByAccount, () => selection.clear());
               }}
               moveTargets={moveTargets}
               onBulkMoveToMailbox={(targetMbId) => {
@@ -589,14 +662,13 @@ export function MailWorkspacePage({
               isLoading={Boolean(threadId) && detailQuery.isLoading}
               isError={Boolean(threadId) && detailQuery.isError}
               isDarkTheme={isDark}
+              isTrashFolder={isTrashFolder}
               showBackButton={isSinglePane}
               onBack={handleBackToList}
               onArchive={(ids) =>
                 actions.archiveEmails(new Map([[detailAccountId, ids]]), handleBackToList)
               }
-              onTrash={(ids) =>
-                actions.trashEmails(new Map([[detailAccountId, ids]]), handleBackToList)
-              }
+              onTrash={(ids) => removeEmails(new Map([[detailAccountId, ids]]), handleBackToList)}
               onToggleUnread={(ids, markUnread) => {
                 void actions.setKeywords(detailAccountId, ids, { $seen: !markUnread });
               }}
