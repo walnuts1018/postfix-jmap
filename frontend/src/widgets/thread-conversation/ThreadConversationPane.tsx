@@ -10,6 +10,7 @@ import {
   MenuItem,
   MenuTrigger,
   TopAppBar,
+  useWindowSizeClass,
 } from "@kyralabs/m3exp-web/react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -148,6 +149,8 @@ export function ThreadConversationPane({
 }: ThreadConversationPaneProps) {
   const { i18n, t } = useTranslation();
   const { showMessage } = useUndoSnackbar();
+  const sizeClass = useWindowSizeClass();
+  const isCompact = sizeClass.widthClass === "compact";
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [lightBgIds, setLightBgIds] = useState<Set<string>>(() => new Set());
   const [inlineReplyOpen, setInlineReplyOpen] = useState(false);
@@ -302,28 +305,57 @@ export function ThreadConversationPane({
               >
                 <Icon name="star" fill={isStarred} />
               </IconButton>
-              <IconButton aria-label={t("mail.actions.print")} onPress={() => window.print()}>
-                <Icon name="print" />
-              </IconButton>
-              {mailboxes.length > 0 ? (
+              {isCompact ? (
                 <MenuTrigger>
-                  <IconButton aria-label={t("mail.moveToFolder")}>
-                    <Icon name="drive_file_move" />
+                  <IconButton aria-label={t("mail.actions.moreActions")}>
+                    <Icon name="more_vert" />
                   </IconButton>
                   <Menu
-                    aria-label={t("mail.moveToFolder")}
-                    onAction={(key) => onMoveToMailbox(allIds, String(key))}
+                    aria-label={t("mail.actions.moreActions")}
+                    onAction={(key) => {
+                      const action = String(key);
+                      if (action === "__print__") window.print();
+                      else if (action.startsWith("mb:")) onMoveToMailbox(allIds, action.slice(3));
+                    }}
                   >
+                    <MenuItem id="__print__">{t("mail.actions.print")}</MenuItem>
                     {mailboxes.map((mb) => (
-                      <MenuItem key={mb.id} id={mb.id}>
-                        {mb.role
-                          ? t(`mail.folderRoles.${mb.role}`, { defaultValue: mb.name })
-                          : mb.name}
+                      <MenuItem key={mb.id} id={`mb:${mb.id}`}>
+                        {`${t("mail.moveToFolder")}: ${
+                          mb.role
+                            ? t(`mail.folderRoles.${mb.role}`, { defaultValue: mb.name })
+                            : mb.name
+                        }`}
                       </MenuItem>
                     ))}
                   </Menu>
                 </MenuTrigger>
-              ) : null}
+              ) : (
+                <>
+                  <IconButton aria-label={t("mail.actions.print")} onPress={() => window.print()}>
+                    <Icon name="print" />
+                  </IconButton>
+                  {mailboxes.length > 0 ? (
+                    <MenuTrigger>
+                      <IconButton aria-label={t("mail.moveToFolder")}>
+                        <Icon name="drive_file_move" />
+                      </IconButton>
+                      <Menu
+                        aria-label={t("mail.moveToFolder")}
+                        onAction={(key) => onMoveToMailbox(allIds, String(key))}
+                      >
+                        {mailboxes.map((mb) => (
+                          <MenuItem key={mb.id} id={mb.id}>
+                            {mb.role
+                              ? t(`mail.folderRoles.${mb.role}`, { defaultValue: mb.name })
+                              : mb.name}
+                          </MenuItem>
+                        ))}
+                      </Menu>
+                    </MenuTrigger>
+                  ) : null}
+                </>
+              )}
             </>
           }
         />
@@ -468,29 +500,58 @@ export function ThreadConversationPane({
         </div>
 
         <div className={styles.actionRow}>
-          <ButtonGroup variant="standard" size="m" buttonVariant="tonal">
-            <ButtonGroupItem
-              id="reply"
-              icon={<Icon name="reply" />}
-              onPress={() => setInlineReplyOpen(true)}
-            >
-              {t("mail.actions.reply")}
-            </ButtonGroupItem>
-            <ButtonGroupItem
-              id="replyAll"
-              icon={<Icon name="reply_all" />}
-              onPress={() => onReplyPopout("replyAll", latest)}
-            >
-              {t("mail.actions.replyAll")}
-            </ButtonGroupItem>
-            <ButtonGroupItem
-              id="forward"
-              icon={<Icon name="forward" />}
-              onPress={() => onReplyPopout("forward", latest)}
-            >
-              {t("mail.actions.forward")}
-            </ButtonGroupItem>
-          </ButtonGroup>
+          {isCompact ? (
+            <>
+              <Button
+                variant="tonal"
+                size="s"
+                icon={<Icon name="reply" />}
+                onPress={() => setInlineReplyOpen(true)}
+              >
+                {t("mail.actions.reply")}
+              </Button>
+              <Button
+                variant="tonal"
+                size="s"
+                icon={<Icon name="reply_all" />}
+                onPress={() => onReplyPopout("replyAll", latest)}
+              >
+                {t("mail.actions.replyAll")}
+              </Button>
+              <Button
+                variant="tonal"
+                size="s"
+                icon={<Icon name="forward" />}
+                onPress={() => onReplyPopout("forward", latest)}
+              >
+                {t("mail.actions.forward")}
+              </Button>
+            </>
+          ) : (
+            <ButtonGroup variant="standard" size="m" buttonVariant="tonal">
+              <ButtonGroupItem
+                id="reply"
+                icon={<Icon name="reply" />}
+                onPress={() => setInlineReplyOpen(true)}
+              >
+                {t("mail.actions.reply")}
+              </ButtonGroupItem>
+              <ButtonGroupItem
+                id="replyAll"
+                icon={<Icon name="reply_all" />}
+                onPress={() => onReplyPopout("replyAll", latest)}
+              >
+                {t("mail.actions.replyAll")}
+              </ButtonGroupItem>
+              <ButtonGroupItem
+                id="forward"
+                icon={<Icon name="forward" />}
+                onPress={() => onReplyPopout("forward", latest)}
+              >
+                {t("mail.actions.forward")}
+              </ButtonGroupItem>
+            </ButtonGroup>
+          )}
         </div>
 
         {inlineReplyOpen ? (

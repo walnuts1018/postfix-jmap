@@ -24,6 +24,7 @@ const DARK_THEME_COLOR = "#070e1b";
 
 export function syncThemeColorMeta(isDark: boolean): void {
   if (typeof document === "undefined") return;
+  document.documentElement.style.colorScheme = isDark ? "dark" : "light";
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (meta) {
     meta.setAttribute("content", isDark ? DARK_THEME_COLOR : LIGHT_THEME_COLOR);

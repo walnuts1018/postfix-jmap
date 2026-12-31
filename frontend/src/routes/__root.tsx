@@ -6,7 +6,7 @@ import { getInitialLocale } from "#/shared/i18n/server.ts";
 
 import "#/app/styles/index.css";
 
-const THEME_INIT_SCRIPT = `(function(){try{var m=localStorage.getItem('walnuts-mail-theme');if(m==='light'||m==='dark'){document.documentElement.dataset.theme=m;}var isDark=m==='dark'||(m!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var meta=document.querySelector('meta[name="theme-color"]');if(meta){meta.setAttribute('content',isDark?'#070e1b':'#e9edff');}}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var m=localStorage.getItem('walnuts-mail-theme');if(m==='light'||m==='dark'){document.documentElement.dataset.theme=m;}var isDark=m==='dark'||(m!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.style.colorScheme=isDark?'dark':'light';var meta=document.querySelector('meta[name="theme-color"]');if(meta){meta.setAttribute('content',isDark?'#070e1b':'#e9edff');}}catch(e){}})();`;
 
 export const Route = createRootRoute({
   beforeLoad: async () => {
@@ -19,6 +19,8 @@ export const Route = createRootRoute({
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "color-scheme", content: "light dark" },
       { name: "theme-color", content: "#e9edff" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
       { title: "walnuts-mail" },
     ],
     links: [

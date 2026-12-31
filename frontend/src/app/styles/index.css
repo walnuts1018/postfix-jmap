@@ -2,3 +2,14 @@
 @import "../../shared/styles/theme.css";
 @import "../../shared/styles/typography.css";
 @import "../../shared/styles/icons.css";
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+  background-color: var(--mail-canvas-bg, var(--m3e-sys-color-surface));
+  color: var(--m3e-sys-color-on-surface);
+  overscroll-behavior: none;
+}

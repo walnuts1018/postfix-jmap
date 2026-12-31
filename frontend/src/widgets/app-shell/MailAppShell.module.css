@@ -1,12 +1,10 @@
 .shell {
   height: 100vh;
   height: 100dvh;
+  min-height: 100dvh;
   width: 100%;
   display: flex;
   flex-direction: column;
-  padding-top: env(safe-area-inset-top, 0);
-  padding-left: env(safe-area-inset-left, 0);
-  padding-right: env(safe-area-inset-right, 0);
   background: var(--mail-canvas-bg);
   overflow: hidden;
 }
@@ -27,6 +25,9 @@
   overflow: hidden auto;
   scrollbar-width: none;
   background: var(--mail-canvas-bg);
+  padding-top: env(safe-area-inset-top, 0);
+  padding-left: env(safe-area-inset-left, 0);
+  padding-bottom: env(safe-area-inset-bottom, 0);
   --m3e-comp-navigation-rail-container-color: var(--mail-canvas-bg);
   --m3e-comp-navigation-rail-collapsed-container-width: 96px;
   --m3e-comp-navigation-rail-expanded-container-width-minimum: 220px;
@@ -128,6 +129,13 @@
 
 .mobileBarWrap {
   flex: 0 0 auto;
+  background-color: var(--m3e-sys-color-surface-container);
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  padding-inline: env(safe-area-inset-left, 0) env(safe-area-inset-right, 0);
+}
+
+.mobileBarWrap :global(.m3e-short-navigation-bar) {
+  background-color: transparent;
 }
 
 .content {

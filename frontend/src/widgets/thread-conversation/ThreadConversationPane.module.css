@@ -2,12 +2,14 @@
   display: flex;
   flex-direction: column;
   width: 100%;
+  max-width: 100%;
   height: 100%;
   min-width: 0;
   min-height: 0;
   background: var(--mail-pane-bg);
   color: var(--m3e-sys-color-on-surface);
   overflow: hidden;
+  overflow-x: clip;
 }
 
 @media (width >= 840px) {
@@ -21,6 +23,14 @@
   --m3e-comp-app-bar-container-color: transparent;
 }
 
+@media (width < 600px) {
+  .appBarWrap {
+    padding-top: env(safe-area-inset-top, 0);
+    padding-inline: env(safe-area-inset-left, 0) env(safe-area-inset-right, 0);
+    background: var(--mail-pane-bg);
+  }
+}
+
 .appBarWrap :global(.m3e-top-app-bar) {
   border-bottom: none;
 }
@@ -28,7 +38,8 @@
 .scrollArea {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
+  max-width: 100%;
+  overflow: clip auto;
   padding: 16px 20px 80px;
   scrollbar-width: thin;
   scrollbar-color: var(--m3e-sys-color-outline-variant) transparent;
@@ -67,6 +78,9 @@
 
 .messageCard {
   padding: 16px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   background: var(--mail-card-bg);
   border: 1px solid var(--mail-card-border);
 }
@@ -76,6 +90,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .headerToggleBtn {
@@ -110,6 +127,8 @@
 .senderMeta {
   flex: 1 1 auto;
   min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -134,6 +153,9 @@
 
 .headerRight {
   flex: 0 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -191,6 +213,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
   margin-top: 20px;
 }
 

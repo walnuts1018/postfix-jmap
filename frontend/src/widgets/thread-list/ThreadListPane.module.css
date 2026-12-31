@@ -24,6 +24,14 @@
   background: var(--mail-pane-bg);
 }
 
+@media (width < 600px) {
+  .header {
+    padding-top: calc(12px + env(safe-area-inset-top, 0px));
+    padding-inline: calc(12px + env(safe-area-inset-left, 0px))
+      calc(12px + env(safe-area-inset-right, 0px));
+  }
+}
+
 .searchRow {
   display: flex;
   align-items: center;

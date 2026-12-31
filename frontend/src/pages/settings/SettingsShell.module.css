@@ -37,6 +37,14 @@
   --m3e-comp-app-bar-container-color: transparent;
 }
 
+@media (width < 600px) {
+  .appBarWrap {
+    padding-top: env(safe-area-inset-top, 0);
+    padding-inline: env(safe-area-inset-left, 0) env(safe-area-inset-right, 0);
+    background: var(--mail-pane-bg);
+  }
+}
+
 .appBarWrap :global(.m3e-top-app-bar) {
   border-bottom: none;
 }
