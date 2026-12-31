@@ -32,6 +32,7 @@ export interface ComposerInitialState {
   accountId?: string;
   to?: string;
   cc?: string;
+  bcc?: string;
   subject?: string;
   htmlBody?: string;
   plainBody?: string;
@@ -92,8 +93,8 @@ export function ComposerSheet({
   const [accountId, setAccountId] = useState(initialAccountId);
   const [to, setTo] = useState(initial?.to ?? "");
   const [cc, setCc] = useState(initial?.cc ?? "");
-  const [showCcBcc, setShowCcBcc] = useState(Boolean(initial?.cc));
-  const [bcc, setBcc] = useState("");
+  const [bcc, setBcc] = useState(initial?.bcc ?? "");
+  const [showCcBcc, setShowCcBcc] = useState(Boolean(initial?.cc || initial?.bcc));
   const [subject, setSubject] = useState(initial?.subject ?? "");
   const [editorMode, setEditorMode] = useState<"rich" | "plain">("rich");
   const [htmlBody, setHtmlBody] = useState(
@@ -111,6 +112,8 @@ export function ComposerSheet({
   const [draftState, setDraftState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const draftTimerRef = useRef<number | null>(null);
+  const dragDepthRef = useRef(0);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
 
   const activeAccount =
     sendableAccounts.find((a) => a.id === accountId) ?? sendableAccounts[0] ?? accounts[0];
@@ -325,6 +328,63 @@ export function ComposerSheet({
     to,
   ]);
 
+  const hasUnsavedContent = Boolean(
+    to.trim() || cc.trim() || bcc.trim() || subject.trim() || htmlBody.trim() || plainBody.trim(),
+  );
+
+  // Protect unsaved drafts and in-flight sends/uploads from accidental tab close
+  useEffect(() => {
+    if (!isOpen) return;
+    const shouldWarn = sending || uploading || (hasUnsavedContent && draftState !== "saved");
+    if (!shouldWarn) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [draftState, hasUnsavedContent, isOpen, sending, uploading]);
+
+  const handleComposerKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLElement>) => {
+      if ((event.metaKey || event.ctrlKey) && event.key === "Enter" && !sending && !uploading) {
+        event.preventDefault();
+        void handleSend();
+      }
+    },
+    [handleSend, sending, uploading],
+  );
+
+  const handleDragEnter = useCallback((event: React.DragEvent<HTMLElement>) => {
+    if (!event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDraggingFiles(true);
+  }, []);
+
+  const handleDragOver = useCallback((event: React.DragEvent<HTMLElement>) => {
+    if (!event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  }, []);
+
+  const handleDragLeave = useCallback((event: React.DragEvent<HTMLElement>) => {
+    if (!event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setIsDraggingFiles(false);
+  }, []);
+
+  const handleDrop = useCallback(
+    (event: React.DragEvent<HTMLElement>) => {
+      if (!event.dataTransfer.types.includes("Files")) return;
+      event.preventDefault();
+      dragDepthRef.current = 0;
+      setIsDraggingFiles(false);
+      void handleUploadFiles(event.dataTransfer.files);
+    },
+    [handleUploadFiles],
+  );
+
   if (!isOpen) return null;
 
   const title = t(initial?.titleKey ?? "composer.title");
@@ -452,6 +512,7 @@ export function ComposerSheet({
         plainValue={plainBody}
         onHtmlChange={setHtmlBody}
         onPlainChange={setPlainBody}
+        onFilesPaste={(files) => void handleUploadFiles(files)}
       />
 
       {attachments.length > 0 ? (
@@ -507,13 +568,28 @@ export function ComposerSheet({
             variant="filled"
             size="s"
             isDisabled={sending || uploading}
+            aria-keyshortcuts="Control+Enter Meta+Enter"
             onPress={() => void handleSend()}
           >
             {sending ? t("composer.sending") : t("composer.send")}
           </Button>
         }
       >
-        <div className={styles.mobileBody}>
+        {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
+        <div
+          className={styles.mobileBody}
+          onKeyDown={handleComposerKeyDown}
+          onDragEnter={handleDragEnter}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+        >
+          {isDraggingFiles ? (
+            <div className={styles.dropOverlay}>
+              <Icon name="upload_file" opticalSize={32} />
+              <span>{t("composer.dropFiles")}</span>
+            </div>
+          ) : null}
           {composerContent}
           <div className={styles.footerLeft}>
             <Button
@@ -552,7 +628,22 @@ export function ComposerSheet({
     .join(" ");
 
   return (
-    <section className={sheetClass} aria-label={title}>
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <section
+      className={sheetClass}
+      aria-label={title}
+      onKeyDown={handleComposerKeyDown}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {isDraggingFiles ? (
+        <div className={styles.dropOverlay}>
+          <Icon name="upload_file" opticalSize={32} />
+          <span>{t("composer.dropFiles")}</span>
+        </div>
+      ) : null}
       <div className={styles.header}>
         <span className={styles.headerTitle}>{subject.trim() || title}</span>
         <div className={styles.headerActions}>
@@ -591,6 +682,7 @@ export function ComposerSheet({
                 size="m"
                 icon={<Icon name="send" />}
                 isDisabled={sending || uploading}
+                aria-keyshortcuts="Control+Enter Meta+Enter"
                 onPress={() => void handleSend()}
               >
                 {sending ? t("composer.sending") : t("composer.send")}

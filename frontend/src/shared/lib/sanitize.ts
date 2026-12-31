@@ -164,8 +164,13 @@ export function sanitizeEmailHtml(
   const doc = new DOMParser().parseFromString(clean, "text/html");
 
   for (const anchor of doc.querySelectorAll("a[href]")) {
-    const href = anchor.getAttribute("href") ?? "";
-    if (!/^(https?:|mailto:)/i.test(href.trim())) {
+    const href = (anchor.getAttribute("href") ?? "").trim();
+    if (/^mailto:/i.test(href)) {
+      anchor.removeAttribute("target");
+      anchor.removeAttribute("rel");
+      continue;
+    }
+    if (!/^https?:/i.test(href)) {
       anchor.removeAttribute("href");
       continue;
     }

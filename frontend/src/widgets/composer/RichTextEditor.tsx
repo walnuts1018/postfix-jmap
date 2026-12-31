@@ -13,7 +13,7 @@ import { Placeholder } from "@tiptap/extension-placeholder";
 import { Underline } from "@tiptap/extension-underline";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import styles from "./RichTextEditor.module.css";
@@ -25,6 +25,7 @@ interface RichTextEditorProps {
   plainValue: string;
   onHtmlChange: (html: string) => void;
   onPlainChange: (text: string) => void;
+  onFilesPaste?: (files: FileList) => void;
   placeholder?: string;
 }
 
@@ -35,9 +36,14 @@ export function RichTextEditor({
   plainValue,
   onHtmlChange,
   onPlainChange,
+  onFilesPaste,
   placeholder,
 }: RichTextEditorProps) {
   const { t } = useTranslation();
+  const onFilesPasteRef = useRef(onFilesPaste);
+  useEffect(() => {
+    onFilesPasteRef.current = onFilesPaste;
+  }, [onFilesPaste]);
 
   const editor = useEditor({
     extensions: [
@@ -59,6 +65,16 @@ export function RichTextEditor({
     ],
     content: htmlValue,
     immediatelyRender: false,
+    editorProps: {
+      handlePaste: (_view, event) => {
+        const files = event.clipboardData?.files;
+        if (files && files.length > 0 && onFilesPasteRef.current) {
+          onFilesPasteRef.current(files);
+          return true;
+        }
+        return false;
+      },
+    },
     onUpdate: ({ editor: inst }) => {
       onHtmlChange(inst.getHTML());
     },
@@ -123,6 +139,12 @@ export function RichTextEditor({
           className={styles.plainTextarea}
           value={plainValue}
           onChange={(e) => onPlainChange(e.target.value)}
+          onPaste={(e) => {
+            if (e.clipboardData.files.length > 0 && onFilesPaste) {
+              e.preventDefault();
+              onFilesPaste(e.clipboardData.files);
+            }
+          }}
           placeholder={placeholder ?? t("composer.messagePlaceholder")}
           aria-label={t("composer.message")}
         />

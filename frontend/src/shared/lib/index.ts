@@ -1,4 +1,5 @@
 export { formatBytes, formatFullDateTime, formatRelativeDate } from "./format.ts";
+export { type ParsedMailto, parseMailtoUri } from "./mailto.ts";
 export {
   buildSandboxedSrcDoc,
   htmlToPlainText,

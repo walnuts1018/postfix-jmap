@@ -15,6 +15,7 @@ import {
   buildReplyHeaders,
   mailboxThreadsQueryKey,
   searchThreadsQueryKey,
+  THREAD_DETAIL_QUERY_KEY,
   threadMessagesQueryKey,
   THREADS_QUERY_KEY,
   useJmapEventSource,
@@ -38,6 +39,7 @@ import {
   type SwipeAction,
   type ThreadListItemData,
 } from "#/shared/api";
+import { parseMailtoUri } from "#/shared/lib";
 import { EmptyState } from "#/shared/ui";
 import { MailAppShell } from "#/widgets/app-shell";
 import { type ComposerInitialState, ComposerSheet } from "#/widgets/composer";
@@ -55,6 +57,11 @@ export interface MailWorkspacePageProps {
   threadId?: string;
   initialSearch?: string;
   initialFilter?: QuickFilter;
+  launchMailto?: string;
+  launchCompose?: string;
+  shareTitle?: string;
+  shareText?: string;
+  shareUrl?: string;
 }
 
 export function MailWorkspacePage({
@@ -64,6 +71,11 @@ export function MailWorkspacePage({
   threadId,
   initialSearch = "",
   initialFilter,
+  launchMailto,
+  launchCompose,
+  shareTitle,
+  shareText,
+  shareUrl,
 }: MailWorkspacePageProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -361,6 +373,104 @@ export function MailWorkspacePage({
     setComposerOpen(true);
   }, []);
 
+  const hasHandledLaunchRef = useRef<string | null>(null);
+  useEffect(() => {
+    const launchKey = JSON.stringify({
+      launchMailto,
+      launchCompose,
+      shareTitle,
+      shareText,
+      shareUrl,
+    });
+    if (!launchMailto && !launchCompose && !shareTitle && !shareText && !shareUrl) {
+      hasHandledLaunchRef.current = null;
+      return;
+    }
+    if (accounts.length === 0 || hasHandledLaunchRef.current === launchKey) return;
+    hasHandledLaunchRef.current = launchKey;
+
+    if (launchMailto) {
+      const parsed = parseMailtoUri(launchMailto);
+      if (parsed) {
+        openComposer({
+          accountId: detailAccountId,
+          to: parsed.to,
+          cc: parsed.cc,
+          bcc: parsed.bcc,
+          subject: parsed.subject,
+          plainBody: parsed.body,
+        });
+      }
+    } else if (shareTitle || shareText || shareUrl) {
+      const bodyParts = [shareText, shareUrl].filter((v): v is string => Boolean(v?.trim()));
+      openComposer({
+        accountId: detailAccountId,
+        subject: shareTitle,
+        plainBody: bodyParts.join("\n"),
+      });
+    } else if (launchCompose) {
+      openComposer({ accountId: detailAccountId });
+    }
+
+    void navigate({ to: "/mail/all/inbox", search: {}, replace: true });
+  }, [
+    accounts.length,
+    detailAccountId,
+    launchCompose,
+    launchMailto,
+    navigate,
+    openComposer,
+    shareText,
+    shareTitle,
+    shareUrl,
+  ]);
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel("walnuts-mail");
+      channel.addEventListener("message", (event: MessageEvent<unknown>) => {
+        if (
+          typeof event.data === "object" &&
+          event.data !== null &&
+          "type" in event.data &&
+          event.data.type === "invalidate"
+        ) {
+          void queryClient.invalidateQueries({ queryKey: THREADS_QUERY_KEY });
+          void queryClient.invalidateQueries({ queryKey: ["mailboxes"] });
+          void queryClient.invalidateQueries({ queryKey: THREAD_DETAIL_QUERY_KEY });
+        }
+      });
+    } catch {
+      return;
+    }
+    return () => channel.close();
+  }, [queryClient]);
+
+  const totalUnread = useMemo(() => {
+    let sum = 0;
+    for (const mbs of Object.values(mailboxesByAccount)) {
+      const inbox = mbs.find((mb) => mb.role === "inbox");
+      if (inbox) sum += inbox.unreadEmails;
+    }
+    return sum;
+  }, [mailboxesByAccount]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const nav = window.navigator;
+      if (totalUnread > 0 && typeof nav.setAppBadge === "function") {
+        void nav.setAppBadge(totalUnread);
+      } else if (totalUnread === 0 && typeof nav.clearAppBadge === "function") {
+        void nav.clearAppBadge();
+      }
+    } catch {
+      // Badging API is optional and may fail in unsupported contexts.
+    }
+  }, [totalUnread]);
+
   const handleReplyPopout = useCallback(
     (replyMode: "reply" | "replyAll" | "forward", email: JMAPEmail, draftText?: string) => {
       const subject = email.subject || "";
@@ -510,12 +620,13 @@ export function MailWorkspacePage({
   const detailSubject = detailMessages[detailMessages.length - 1]?.subject;
   useEffect(() => {
     if (typeof document === "undefined") return;
+    const prefix = totalUnread > 0 ? `(${totalUnread}) ` : "";
     if (threadId && detailSubject) {
-      document.title = `${detailSubject} | walnuts-mail`;
+      document.title = `${prefix}${detailSubject} | walnuts-mail`;
     } else {
-      document.title = `${pageTitle} | walnuts-mail`;
+      document.title = `${prefix}${pageTitle} | walnuts-mail`;
     }
-  }, [detailSubject, pageTitle, threadId]);
+  }, [detailSubject, pageTitle, threadId, totalUnread]);
 
   if (accountsQuery.isLoading) {
     return (

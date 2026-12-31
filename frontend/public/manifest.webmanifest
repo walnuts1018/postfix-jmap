@@ -4,10 +4,39 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f7f9fc",
-  "theme_color": "#f7f9fc",
+  "background_color": "#e9edff",
+  "theme_color": "#e9edff",
   "icons": [
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
-  ]
+  ],
+  "protocol_handlers": [
+    {
+      "protocol": "mailto",
+      "url": "/mail/all/inbox?mailto=%s"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "New message",
+      "short_name": "Compose",
+      "url": "/mail/all/inbox?compose=1",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "All Inboxes",
+      "short_name": "Inbox",
+      "url": "/mail/all/inbox",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "share_target": {
+    "action": "/mail/all/inbox",
+    "method": "GET",
+    "params": {
+      "title": "shareTitle",
+      "text": "shareText",
+      "url": "shareUrl"
+    }
+  }
 }

@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 
 import type { SwipeAction } from "#/shared/api";
 
+import { useUndoSnackbar } from "#/app/providers";
 import { useAppearancePrefs, useThemeMode } from "#/features/theme-switch";
 
 import styles from "./SettingsPages.module.css";
@@ -30,9 +31,13 @@ const SWIPE_ACTIONS: SwipeAction[] = ["archive", "trash", "toggleRead", "toggleS
 
 export function AppearanceSettingsPage() {
   const { t } = useTranslation();
+  const { showMessage } = useUndoSnackbar();
   const { mode, setMode } = useThemeMode();
   const { density, setDensity, swipeRight, setSwipeRight, swipeLeft, setSwipeLeft } =
     useAppearancePrefs();
+  const canRegisterMailto =
+    // oxlint-disable-next-line compat/compat
+    typeof navigator !== "undefined" && typeof navigator.registerProtocolHandler === "function";
 
   return (
     <>
@@ -128,6 +133,32 @@ export function AppearanceSettingsPage() {
           </MenuTrigger>
         </div>
       </Card>
+
+      {canRegisterMailto ? (
+        <Card variant="outlined" className={styles.card}>
+          <div className={styles.rowBetween}>
+            <h3 className={styles.sectionTitle}>{t("settings.appearance.mailtoTitle")}</h3>
+            <Button
+              variant="tonal"
+              icon={<Icon name="mail" />}
+              onPress={() => {
+                try {
+                  // oxlint-disable-next-line compat/compat
+                  navigator.registerProtocolHandler(
+                    "mailto",
+                    `${window.location.origin}/mail/all/inbox?mailto=%s`,
+                  );
+                  showMessage(t("settings.appearance.mailtoRegistered"));
+                } catch {
+                  showMessage(t("settings.appearance.mailtoRegisterFailed"));
+                }
+              }}
+            >
+              {t("settings.appearance.registerMailto")}
+            </Button>
+          </div>
+        </Card>
+      ) : null}
     </>
   );
 }

@@ -237,3 +237,45 @@
   justify-content: center;
   height: 100%;
 }
+
+.appBarWrap {
+  flex: 0 0 auto;
+}
+
+.copyEmailBtn {
+  flex: 0 0 auto;
+  opacity: 0.72;
+}
+
+.copyEmailBtn:hover,
+.copyEmailBtn:focus-visible {
+  opacity: 1;
+}
+
+@media print {
+  .pane {
+    height: auto;
+    overflow: visible;
+    background: #fff;
+    color: #000;
+    border-radius: 0;
+  }
+
+  .appBarWrap,
+  .copyEmailBtn,
+  .actionRow,
+  .inlineReply {
+    display: none;
+  }
+
+  .scrollArea {
+    overflow: visible;
+    padding: 0;
+  }
+
+  .messageCard {
+    break-inside: avoid;
+    border: 1px solid #d0d0d0;
+    background: #fff;
+  }
+}

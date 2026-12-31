@@ -133,6 +133,7 @@
       "forwardTitle": "Forward (F)",
       "delete": "Move to trash",
       "trashTitle": "Trash (#)",
+      "print": "Print",
       "moreActions": "More actions"
     },
     "undo": {
@@ -162,6 +163,8 @@
     "conversation": "Conversation",
     "loadingConversationMessage": "Loading message…",
     "selectAll": "Select all",
+    "addressCopied": "Email address copied",
+    "addressCopyFailed": "Could not copy email address",
     "clearSelection": "Clear selection",
     "bulkActions": "Bulk actions",
     "selectedMessages": "{{count}} selected",
@@ -185,6 +188,7 @@
     "message": "Message",
     "messagePlaceholder": "Write a message…",
     "attach": "Attach",
+    "dropFiles": "Drop files to attach",
     "removeAttachment": "Remove {{name}}",
     "send": "Send",
     "sending": "Sending…",
@@ -231,6 +235,10 @@
       "swipeDescription": "",
       "swipeRight": "Swipe right",
       "swipeLeft": "Swipe left",
+      "mailtoTitle": "Default mail app",
+      "registerMailto": "Register for mailto: links",
+      "mailtoRegistered": "Registered as a handler for mailto: links",
+      "mailtoRegisterFailed": "Could not register mailto: handler",
       "actions": {
         "archive": "Archive",
         "trash": "Move to trash",

@@ -6,7 +6,7 @@ import { getInitialLocale } from "#/shared/i18n/server.ts";
 
 import "#/app/styles/index.css";
 
-const THEME_INIT_SCRIPT = `(function(){try{var m=localStorage.getItem('walnuts-mail-theme');if(m==='light'||m==='dark'){document.documentElement.dataset.theme=m;}}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var m=localStorage.getItem('walnuts-mail-theme');if(m==='light'||m==='dark'){document.documentElement.dataset.theme=m;}var isDark=m==='dark'||(m!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches);var meta=document.querySelector('meta[name="theme-color"]');if(meta){meta.setAttribute('content',isDark?'#10192c':'#e9edff');}}catch(e){}})();`;
 
 export const Route = createRootRoute({
   beforeLoad: async () => {
@@ -18,7 +18,7 @@ export const Route = createRootRoute({
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "color-scheme", content: "light dark" },
-      { name: "theme-color", content: "#1a73e8" },
+      { name: "theme-color", content: "#e9edff" },
       { title: "walnuts-mail" },
     ],
     links: [

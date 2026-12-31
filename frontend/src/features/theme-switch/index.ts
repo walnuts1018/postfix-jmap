@@ -19,6 +19,17 @@ export function readStoredThemeMode(): ThemeMode {
   return "system";
 }
 
+const LIGHT_THEME_COLOR = "#e9edff";
+const DARK_THEME_COLOR = "#10192c";
+
+export function syncThemeColorMeta(isDark: boolean): void {
+  if (typeof document === "undefined") return;
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute("content", isDark ? DARK_THEME_COLOR : LIGHT_THEME_COLOR);
+  }
+}
+
 export function applyThemeMode(mode: ThemeMode): void {
   if (typeof document === "undefined") return;
   if (mode === "light" || mode === "dark") {
@@ -26,6 +37,12 @@ export function applyThemeMode(mode: ThemeMode): void {
   } else {
     delete document.documentElement.dataset.theme;
   }
+  const isDark =
+    mode === "dark" ||
+    (mode === "system" &&
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches);
+  syncThemeColorMeta(isDark);
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, mode);
   } catch {
@@ -55,6 +72,10 @@ export function useResolvedDarkMode(mode: ThemeMode): boolean {
 export function useThemeMode() {
   const [mode, setModeState] = useState<ThemeMode>(readStoredThemeMode);
   const isDark = useResolvedDarkMode(mode);
+
+  useEffect(() => {
+    syncThemeColorMeta(isDark);
+  }, [isDark]);
 
   const setMode = useCallback((next: ThemeMode) => {
     setModeState(next);

@@ -18,6 +18,24 @@ self.addEventListener("push", (event) => {
         }
       }
 
+      const unread =
+        typeof data.unread === "number"
+          ? data.unread
+          : typeof data.unreadCount === "number"
+            ? data.unreadCount
+            : null;
+      if (unread !== null) {
+        try {
+          if (unread > 0 && typeof self.navigator.setAppBadge === "function") {
+            await self.navigator.setAppBadge(unread);
+          } else if (unread === 0 && typeof self.navigator.clearAppBadge === "function") {
+            await self.navigator.clearAppBadge();
+          }
+        } catch {
+          // Badging API is optional and may be unsupported or blocked in the browser context.
+        }
+      }
+
       const clients = await self.clients.matchAll({
         type: "window",
         includeUncontrolled: true,

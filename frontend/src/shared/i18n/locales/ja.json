@@ -133,6 +133,7 @@
       "forwardTitle": "転送 (F)",
       "delete": "ゴミ箱へ移動",
       "trashTitle": "ゴミ箱 (#)",
+      "print": "印刷",
       "moreActions": "その他の操作"
     },
     "undo": {
@@ -162,6 +163,8 @@
     "conversation": "スレッド",
     "loadingConversationMessage": "メッセージを読み込んでいます…",
     "selectAll": "すべて選択",
+    "addressCopied": "メールアドレスをコピーしました",
+    "addressCopyFailed": "メールアドレスをコピーできませんでした",
     "clearSelection": "選択を解除",
     "bulkActions": "一括操作",
     "selectedMessages": "{{count}}件選択中",
@@ -185,6 +188,7 @@
     "message": "本文",
     "messagePlaceholder": "本文を入力…",
     "attach": "添付",
+    "dropFiles": "ドロップして添付",
     "removeAttachment": "{{name}}を削除",
     "send": "送信",
     "sending": "送信中…",
@@ -231,6 +235,10 @@
       "swipeDescription": "",
       "swipeRight": "右スワイプ",
       "swipeLeft": "左スワイプ",
+      "mailtoTitle": "既定のメールアプリ",
+      "registerMailto": "既定のメールアプリとして登録",
+      "mailtoRegistered": "mailto:リンクのハンドラとして登録しました",
+      "mailtoRegisterFailed": "mailto:ハンドラを登録できませんでした",
       "actions": {
         "archive": "アーカイブ",
         "trash": "ゴミ箱へ移動",

@@ -116,3 +116,34 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+@media print {
+  .shell {
+    height: auto;
+    overflow: visible;
+    padding: 0;
+    background: #fff;
+  }
+
+  .content {
+    overflow: visible;
+    height: auto;
+    background: #fff;
+  }
+
+  .shell :global(.m3e-navigation-drawer__sheet),
+  .shell :global(.m3e-navigation-rail),
+  .shell :global(.m3e-navigation-bar),
+  .shell :global(.m3e-navigation-suite__primary-action),
+  .shell :global(.m3e-list-detail__list-pane),
+  .shell :global(.m3e-list-detail__drag-handle) {
+    display: none !important;
+  }
+
+  .shell :global(.m3e-list-detail__detail-pane) {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    overflow: visible !important;
+  }
+}

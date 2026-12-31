@@ -241,63 +241,78 @@ export function ThreadConversationPane({
     }
   };
 
+  const handleCopyAddress = async (email: string) => {
+    if (!email) return;
+    try {
+      await navigator.clipboard.writeText(email);
+      showMessage(t("mail.addressCopied"));
+    } catch {
+      showMessage(t("mail.addressCopyFailed"));
+    }
+  };
+
   return (
     <div className={styles.pane}>
-      <TopAppBar
-        variant="small"
-        title=""
-        navigationIcon={
-          showBackButton ? (
-            <IconButton aria-label={t("mail.backToMessages")} onPress={onBack}>
-              <Icon name="arrow_back" />
-            </IconButton>
-          ) : undefined
-        }
-        actions={
-          <>
-            <IconButton aria-label={t("mail.actions.archive")} onPress={() => onArchive(allIds)}>
-              <Icon name="archive" />
-            </IconButton>
-            <IconButton
-              aria-label={isTrashFolder ? t("mail.deletePermanently") : t("mail.actions.delete")}
-              onPress={() => onTrash(allIds)}
-            >
-              <Icon name={isTrashFolder ? "delete_forever" : "delete"} />
-            </IconButton>
-            <IconButton
-              aria-label={t("mail.actions.markUnread")}
-              onPress={() => onToggleUnread(allIds, true)}
-            >
-              <Icon name="mark_email_unread" />
-            </IconButton>
-            <IconButton
-              aria-label={isStarred ? t("mail.actions.unstar") : t("mail.actions.star")}
-              onPress={() => onToggleStar(latest.id, !isStarred)}
-            >
-              <Icon name="star" fill={isStarred} />
-            </IconButton>
-            {mailboxes.length > 0 ? (
-              <MenuTrigger>
-                <IconButton aria-label={t("mail.moveToFolder")}>
-                  <Icon name="drive_file_move" />
-                </IconButton>
-                <Menu
-                  aria-label={t("mail.moveToFolder")}
-                  onAction={(key) => onMoveToMailbox(allIds, String(key))}
-                >
-                  {mailboxes.map((mb) => (
-                    <MenuItem key={mb.id} id={mb.id}>
-                      {mb.role
-                        ? t(`mail.folderRoles.${mb.role}`, { defaultValue: mb.name })
-                        : mb.name}
-                    </MenuItem>
-                  ))}
-                </Menu>
-              </MenuTrigger>
-            ) : null}
-          </>
-        }
-      />
+      <div className={styles.appBarWrap}>
+        <TopAppBar
+          variant="small"
+          title=""
+          navigationIcon={
+            showBackButton ? (
+              <IconButton aria-label={t("mail.backToMessages")} onPress={onBack}>
+                <Icon name="arrow_back" />
+              </IconButton>
+            ) : undefined
+          }
+          actions={
+            <>
+              <IconButton aria-label={t("mail.actions.archive")} onPress={() => onArchive(allIds)}>
+                <Icon name="archive" />
+              </IconButton>
+              <IconButton
+                aria-label={isTrashFolder ? t("mail.deletePermanently") : t("mail.actions.delete")}
+                onPress={() => onTrash(allIds)}
+              >
+                <Icon name={isTrashFolder ? "delete_forever" : "delete"} />
+              </IconButton>
+              <IconButton
+                aria-label={t("mail.actions.markUnread")}
+                onPress={() => onToggleUnread(allIds, true)}
+              >
+                <Icon name="mark_email_unread" />
+              </IconButton>
+              <IconButton
+                aria-label={isStarred ? t("mail.actions.unstar") : t("mail.actions.star")}
+                onPress={() => onToggleStar(latest.id, !isStarred)}
+              >
+                <Icon name="star" fill={isStarred} />
+              </IconButton>
+              <IconButton aria-label={t("mail.actions.print")} onPress={() => window.print()}>
+                <Icon name="print" />
+              </IconButton>
+              {mailboxes.length > 0 ? (
+                <MenuTrigger>
+                  <IconButton aria-label={t("mail.moveToFolder")}>
+                    <Icon name="drive_file_move" />
+                  </IconButton>
+                  <Menu
+                    aria-label={t("mail.moveToFolder")}
+                    onAction={(key) => onMoveToMailbox(allIds, String(key))}
+                  >
+                    {mailboxes.map((mb) => (
+                      <MenuItem key={mb.id} id={mb.id}>
+                        {mb.role
+                          ? t(`mail.folderRoles.${mb.role}`, { defaultValue: mb.name })
+                          : mb.name}
+                      </MenuItem>
+                    ))}
+                  </Menu>
+                </MenuTrigger>
+              ) : null}
+            </>
+          }
+        />
+      </div>
 
       <div className={styles.scrollArea}>
         <div className={styles.subjectHeader}>
@@ -345,6 +360,17 @@ export function ThreadConversationPane({
                       </span>
                     </div>
                   </button>
+                  {msg.from[0]?.email ? (
+                    <IconButton
+                      size="xs"
+                      variant="standard"
+                      className={styles.copyEmailBtn}
+                      aria-label={`${t("mail.headers.from")}: ${msg.from[0].email}`}
+                      onPress={() => void handleCopyAddress(msg.from[0]!.email)}
+                    >
+                      <Icon name="content_copy" opticalSize={16} />
+                    </IconButton>
+                  ) : null}
 
                   <div className={styles.headerRight}>
                     <span className={styles.timestamp}>
@@ -475,6 +501,17 @@ export function ThreadConversationPane({
               className={styles.inlineReplyTextarea}
               value={inlineReplyText}
               onChange={(e) => setInlineReplyText(e.target.value)}
+              onKeyDown={(e) => {
+                if (
+                  (e.metaKey || e.ctrlKey) &&
+                  e.key === "Enter" &&
+                  !inlineSending &&
+                  inlineReplyText.trim()
+                ) {
+                  e.preventDefault();
+                  void handleInlineSend();
+                }
+              }}
               placeholder={t("composer.messagePlaceholder")}
               aria-label={t("composer.message")}
             />
@@ -487,6 +524,7 @@ export function ThreadConversationPane({
                 size="s"
                 icon={<Icon name="send" />}
                 isDisabled={inlineSending || !inlineReplyText.trim()}
+                aria-keyshortcuts="Control+Enter Meta+Enter"
                 onPress={() => void handleInlineSend()}
               >
                 {inlineSending ? t("composer.sending") : t("composer.send")}

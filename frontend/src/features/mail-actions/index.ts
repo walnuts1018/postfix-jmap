@@ -96,6 +96,20 @@ function patchKeywordsInCache(
   }
 }
 
+const MAIL_SYNC_CHANNEL = "walnuts-mail";
+
+export function notifyMailTabsInvalidate(): void {
+  if (typeof BroadcastChannel === "undefined") return;
+  try {
+    const channel = new BroadcastChannel(MAIL_SYNC_CHANNEL);
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin
+    channel.postMessage({ type: "invalidate" });
+    channel.close();
+  } catch {
+    // Ignore BroadcastChannel errors in restricted contexts.
+  }
+}
+
 export function useOptimisticMailActions(mailboxesByAccount: Record<string, JMAPMailbox[]>) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
@@ -105,6 +119,7 @@ export function useOptimisticMailActions(mailboxesByAccount: Record<string, JMAP
     void queryClient.invalidateQueries({ queryKey: THREADS_QUERY_KEY });
     void queryClient.invalidateQueries({ queryKey: ["mailboxes"] });
     void queryClient.invalidateQueries({ queryKey: THREAD_DETAIL_QUERY_KEY });
+    notifyMailTabsInvalidate();
   }, [queryClient]);
 
   const setKeywords = useCallback(
@@ -115,6 +130,7 @@ export function useOptimisticMailActions(mailboxesByAccount: Record<string, JMAP
         await updateEmailsKeywords(accountId, emailIds, patch);
         void queryClient.invalidateQueries({ queryKey: ["mailboxes"] });
         void queryClient.invalidateQueries({ queryKey: THREAD_DETAIL_QUERY_KEY });
+        notifyMailTabsInvalidate();
       } catch (err) {
         invalidateAll();
         showMessage(err instanceof Error ? err.message : "Failed to update messages");
