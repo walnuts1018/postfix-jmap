@@ -77,7 +77,10 @@ function MessageHtmlBody({
   const [cidMap, setCidMap] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (!accountId || inlineParts.length === 0) return;
+    if (!accountId || inlineParts.length === 0) {
+      setCidMap({});
+      return;
+    }
     let cancelled = false;
     void Promise.all(
       inlineParts.map(async (part) => {
@@ -375,25 +378,42 @@ export function ThreadConversationPane({
                       )}
                     </div>
 
-                    {msg.attachments.length > 0 && account ? (
-                      <div className={styles.attachments}>
-                        {msg.attachments.map((att) => {
-                          if (!att.blobId) return null;
-                          const name = att.name || t("mail.attachmentFallback");
-                          return (
-                            <a
-                              key={`${att.blobId}-${att.partId ?? name}`}
-                              href={downloadBlobUrl(account.id, att.blobId, name, att.type)}
-                              className={styles.attachmentLink}
-                              download={name}
-                            >
-                              <Icon name="download" opticalSize={18} />
-                              <span>{`${name} (${formatBytes(att.size)})`}</span>
-                            </a>
-                          );
-                        })}
-                      </div>
-                    ) : null}
+                    {(() => {
+                      const visibleAttachments = msg.attachments.filter((att) => {
+                        if (!att.blobId) return false;
+                        if (
+                          htmlContent &&
+                          att.cid &&
+                          att.disposition === "inline" &&
+                          htmlContent
+                            .toLowerCase()
+                            .includes(`cid:${att.cid.replace(/^<|>$/g, "").toLowerCase()}`)
+                        ) {
+                          return false;
+                        }
+                        return true;
+                      });
+                      if (visibleAttachments.length === 0 || !account) return null;
+                      return (
+                        <div className={styles.attachments}>
+                          {visibleAttachments.map((att) => {
+                            if (!att.blobId) return null;
+                            const name = att.name || t("mail.attachmentFallback");
+                            return (
+                              <a
+                                key={`${att.blobId}-${att.partId ?? name}`}
+                                href={downloadBlobUrl(account.id, att.blobId, name, att.type)}
+                                className={styles.attachmentLink}
+                                download={name}
+                              >
+                                <Icon name="download" opticalSize={18} />
+                                <span>{`${name} (${formatBytes(att.size)})`}</span>
+                              </a>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                   </>
                 ) : null}
               </Card>

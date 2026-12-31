@@ -28,9 +28,10 @@
 }
 
 .accountAvatarBtn {
+  position: relative;
   flex: 0 0 auto;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: var(--m3e-sys-shape-corner-full);
   border: 1px solid var(--m3e-sys-color-outline-variant);
   background: var(--m3e-sys-color-primary-container);
@@ -42,10 +43,20 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition:
+    box-shadow var(--m3e-sys-motion-spring-fast-effects-bezier-duration, 140ms) ease,
+    transform var(--m3e-sys-motion-spring-fast-spatial-bezier-duration, 160ms)
+      var(--m3e-sys-motion-spring-fast-spatial-bezier, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.accountAvatarBtn::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
 }
 
 .accountAvatarBtn:hover {
-  filter: brightness(0.95);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--m3e-sys-color-primary) 18%, transparent);
 }
 
 .titleRow {

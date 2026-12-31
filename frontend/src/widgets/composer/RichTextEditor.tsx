@@ -1,8 +1,11 @@
 import {
+  AlertDialog,
+  Button,
   DockedToolbar,
   Icon,
   IconButton,
   PlainTooltip,
+  TextField,
   TooltipTrigger,
 } from "@kyralabs/m3exp-web/react";
 import { Link } from "@tiptap/extension-link";
@@ -10,7 +13,7 @@ import { Placeholder } from "@tiptap/extension-placeholder";
 import { Underline } from "@tiptap/extension-underline";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { StarterKit } from "@tiptap/starter-kit";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import styles from "./RichTextEditor.module.css";
@@ -74,7 +77,11 @@ export function RichTextEditor({
     }
   }, [editor, htmlValue, mode]);
 
-  const handleSetLink = useCallback(() => {
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+  const [linkUrl, setLinkUrl] = useState("");
+  const [linkError, setLinkError] = useState<string | null>(null);
+
+  const handleOpenLinkDialog = useCallback(() => {
     if (!editor) return;
     const attrs: unknown = editor.getAttributes("link");
     const prev =
@@ -83,16 +90,27 @@ export function RichTextEditor({
       "href" in attrs &&
       typeof attrs.href === "string"
         ? attrs.href
-        : undefined;
-    const url = window.prompt("URL", prev ?? "https://");
-    if (url === null) return;
-    if (url.trim() === "") {
+        : "https://";
+    setLinkUrl(prev);
+    setLinkError(null);
+    setLinkDialogOpen(true);
+  }, [editor]);
+
+  const handleApplyLink = useCallback(() => {
+    if (!editor) return;
+    const trimmed = linkUrl.trim();
+    if (trimmed === "") {
       editor.chain().focus().extendMarkRange("link").unsetLink().run();
+      setLinkDialogOpen(false);
       return;
     }
-    if (!/^(https?:|mailto:)/i.test(url.trim())) return;
-    editor.chain().focus().extendMarkRange("link").setLink({ href: url.trim() }).run();
-  }, [editor]);
+    if (!/^(https?:|mailto:)/i.test(trimmed)) {
+      setLinkError("URL must start with https://, http://, or mailto:");
+      return;
+    }
+    editor.chain().focus().extendMarkRange("link").setLink({ href: trimmed }).run();
+    setLinkDialogOpen(false);
+  }, [editor, linkUrl]);
 
   return (
     <div className={styles.editorWrap}>
@@ -183,7 +201,7 @@ export function RichTextEditor({
                 variant="standard"
                 isSelected={editor.isActive("link")}
                 aria-label={t("composer.toolbar.link")}
-                onPress={handleSetLink}
+                onPress={handleOpenLinkDialog}
               >
                 <Icon name="link" />
               </IconButton>
@@ -218,6 +236,36 @@ export function RichTextEditor({
           </PlainTooltip>
         </TooltipTrigger>
       </DockedToolbar>
+
+      <AlertDialog
+        isOpen={linkDialogOpen}
+        onOpenChange={setLinkDialogOpen}
+        icon="link"
+        headline={t("composer.toolbar.link")}
+        dismissButton={
+          <Button variant="text" onPress={() => setLinkDialogOpen(false)}>
+            {t("common.cancel")}
+          </Button>
+        }
+        confirmButton={
+          <Button variant="filled" onPress={handleApplyLink}>
+            {t("common.save")}
+          </Button>
+        }
+      >
+        <TextField
+          variant="outlined"
+          label="URL"
+          placeholder="https://"
+          value={linkUrl}
+          onChange={(v) => {
+            setLinkUrl(v);
+            setLinkError(null);
+          }}
+          isInvalid={linkError !== null}
+          errorMessage={linkError ?? undefined}
+        />
+      </AlertDialog>
     </div>
   );
 }

@@ -65,23 +65,62 @@
 .fields {
   display: flex;
   flex-direction: column;
-  gap: 8px;
 }
 
-.toRow {
+.fieldRow {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 38px;
+  border-bottom: 1px solid var(--m3e-sys-color-outline-variant);
 }
 
-.toField {
+.fieldLabel {
+  flex: 0 0 auto;
+  min-width: 48px;
+  font-size: 13px;
+  color: var(--m3e-sys-color-on-surface-variant);
+}
+
+.fieldInput {
   flex: 1 1 auto;
   min-width: 0;
+  height: 36px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--m3e-sys-color-on-surface);
+  font: inherit;
+  font-size: 14px;
+}
+
+.fromTrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--m3e-sys-color-on-surface);
+  font: inherit;
+  font-size: 14px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.fromAddress {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ccToggle {
   flex: 0 0 auto;
   white-space: nowrap;
+}
+
+.draftStatusError {
+  color: var(--m3e-sys-color-error);
 }
 
 .attachments {

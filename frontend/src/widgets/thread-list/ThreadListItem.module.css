@@ -3,8 +3,10 @@
   grid-template-rows: 1fr;
   opacity: 1;
   transition:
-    grid-template-rows 200ms cubic-bezier(0.2, 0, 0, 1),
-    opacity 160ms ease;
+    grid-template-rows var(--m3e-sys-motion-spring-fast-spatial-bezier-duration, 200ms)
+      var(--m3e-sys-motion-spring-fast-spatial-bezier, cubic-bezier(0.2, 0, 0, 1)),
+    opacity var(--m3e-sys-motion-spring-fast-effects-bezier-duration, 160ms)
+      var(--m3e-sys-motion-spring-fast-effects-bezier, ease);
 }
 
 .collapseOuterClosing {
@@ -16,7 +18,8 @@
   overflow: hidden;
   min-height: 0;
   padding-bottom: 4px;
-  transition: padding-bottom 200ms cubic-bezier(0.2, 0, 0, 1);
+  transition: padding-bottom var(--m3e-sys-motion-spring-fast-spatial-bezier-duration, 200ms)
+    var(--m3e-sys-motion-spring-fast-spatial-bezier, cubic-bezier(0.2, 0, 0, 1));
 }
 
 .collapseOuterClosing .collapseInner {
@@ -42,8 +45,8 @@
   pointer-events: none;
   opacity: 0;
   transition:
-    opacity 120ms ease,
-    background-color 140ms ease;
+    opacity var(--m3e-sys-motion-spring-fast-effects-bezier-duration, 120ms) ease,
+    background-color var(--m3e-sys-motion-spring-fast-effects-bezier-duration, 140ms) ease;
 }
 
 .swipeBgVisible {
@@ -64,7 +67,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: transform 140ms cubic-bezier(0.2, 0, 0, 1);
+  transition: transform var(--m3e-sys-motion-spring-fast-spatial-bezier-duration, 140ms)
+    var(--m3e-sys-motion-spring-fast-spatial-bezier, cubic-bezier(0.2, 0, 0, 1));
 }
 
 .swipeBgArmed .swipeIconSlot {
@@ -73,6 +77,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .collapseOuter,
+  .collapseInner,
   .swipeIconSlot {
     transition: none;
   }
@@ -83,26 +88,34 @@
 }
 
 .row {
+  --row-bg: var(--m3e-sys-color-surface);
+  --row-fg: var(--m3e-sys-color-on-surface);
+  --row-fg-muted: var(--m3e-sys-color-on-surface-variant);
+  --row-accent: var(--m3e-sys-color-primary);
+  --row-badge-bg: var(--m3e-sys-color-surface-container-highest);
+  --row-badge-fg: var(--m3e-sys-color-on-surface-variant);
+
   position: relative;
   display: flex;
   align-items: flex-start;
   gap: 12px;
   padding: 12px 12px 12px 14px;
-  background: var(--m3e-sys-color-surface);
-  color: var(--m3e-sys-color-on-surface);
+  background: var(--row-bg);
+  color: var(--row-fg);
   border-radius: var(--m3e-sys-shape-corner-large);
   cursor: pointer;
   user-select: none;
   touch-action: pan-y;
   transition:
-    background-color 140ms ease,
-    transform 220ms cubic-bezier(0.2, 0, 0, 1),
-    opacity 180ms ease;
+    background-color var(--m3e-sys-motion-spring-fast-effects-bezier-duration, 140ms) ease,
+    transform var(--m3e-sys-motion-spring-fast-spatial-bezier-duration, 220ms)
+      var(--m3e-sys-motion-spring-fast-spatial-bezier, cubic-bezier(0.2, 0, 0, 1)),
+    opacity var(--m3e-sys-motion-spring-fast-effects-bezier-duration, 180ms) ease;
   border: 1px solid transparent;
 }
 
 .rowDragging {
-  transition: background-color 140ms ease;
+  transition: background-color var(--m3e-sys-motion-spring-fast-effects-bezier-duration, 140ms) ease;
 }
 
 .rowExitRight {
@@ -121,7 +134,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .row {
-    transition: background-color 140ms ease;
+    transition: background-color var(--m3e-sys-motion-spring-fast-effects-bezier-duration, 140ms)
+      ease;
   }
 }
 
@@ -131,24 +145,33 @@
 }
 
 .row:hover {
-  background: var(--m3e-sys-color-surface-container-low);
+  --row-bg: var(--m3e-sys-color-surface-container-low);
 }
 
 .rowActive {
-  background: var(--m3e-sys-color-secondary-container);
-  color: var(--m3e-sys-color-on-secondary-container);
+  --row-bg: var(--m3e-sys-color-secondary-container);
+  --row-fg: var(--m3e-sys-color-on-secondary-container);
+  --row-fg-muted: color-mix(in srgb, var(--m3e-sys-color-on-secondary-container) 84%, transparent);
+  --row-accent: var(--m3e-sys-color-on-secondary-container);
+  --row-badge-bg: color-mix(in srgb, var(--m3e-sys-color-on-secondary-container) 16%, transparent);
+  --row-badge-fg: var(--m3e-sys-color-on-secondary-container);
 }
 
 .rowSelected {
-  background: var(--m3e-sys-color-primary-container);
-  color: var(--m3e-sys-color-on-primary-container);
+  --row-bg: var(--m3e-sys-color-primary-container);
+  --row-fg: var(--m3e-sys-color-on-primary-container);
+  --row-fg-muted: color-mix(in srgb, var(--m3e-sys-color-on-primary-container) 82%, transparent);
+  --row-accent: var(--m3e-sys-color-on-primary-container);
+  --row-badge-bg: color-mix(in srgb, var(--m3e-sys-color-on-primary-container) 16%, transparent);
+  --row-badge-fg: var(--m3e-sys-color-on-primary-container);
 }
 
 .rowFocused {
-  border-color: var(--m3e-sys-color-primary);
+  border-color: var(--row-accent);
 }
 
 .avatarBtn {
+  position: relative;
   flex: 0 0 auto;
   width: 40px;
   height: 40px;
@@ -163,13 +186,20 @@
   background: var(--m3e-sys-color-primary-container);
   color: var(--m3e-sys-color-on-primary-container);
   transition:
-    border-radius 180ms cubic-bezier(0.2, 0, 0, 1),
-    background-color 140ms ease;
+    border-radius var(--m3e-sys-motion-spring-fast-spatial-bezier-duration, 180ms)
+      var(--m3e-sys-motion-spring-fast-spatial-bezier, cubic-bezier(0.2, 0, 0, 1)),
+    background-color var(--m3e-sys-motion-spring-fast-effects-bezier-duration, 140ms) ease;
+}
+
+.avatarBtn::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
 }
 
 .avatarBtnCompact {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   font-size: 14px;
 }
 
@@ -209,12 +239,12 @@
   white-space: nowrap;
   font-size: 14px;
   font-weight: 400;
-  color: var(--m3e-sys-color-on-surface-variant);
+  color: var(--row-fg-muted);
 }
 
 .senderUnread {
   font-weight: 700;
-  color: var(--m3e-sys-color-on-surface);
+  color: var(--row-fg);
 }
 
 .countBadge {
@@ -224,21 +254,21 @@
   font-variant-numeric: tabular-nums;
   padding: 1px 6px;
   border-radius: var(--m3e-sys-shape-corner-full);
-  background: var(--m3e-sys-color-surface-container-highest);
-  color: var(--m3e-sys-color-on-surface-variant);
+  background: var(--row-badge-bg);
+  color: var(--row-badge-fg);
 }
 
 .date {
   flex: 0 0 auto;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  color: var(--m3e-sys-color-on-surface-variant);
+  color: var(--row-fg-muted);
   white-space: nowrap;
 }
 
 .dateUnread {
   font-weight: 700;
-  color: var(--m3e-sys-color-primary);
+  color: var(--row-accent);
 }
 
 .subjectLine {
@@ -256,7 +286,7 @@
   white-space: nowrap;
   font-size: 14px;
   font-weight: 400;
-  color: var(--m3e-sys-color-on-surface);
+  color: var(--row-fg);
 }
 
 .subjectUnread {
@@ -268,7 +298,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
-  color: var(--m3e-sys-color-on-surface-variant);
+  color: var(--row-fg-muted);
 }
 
 .metaRow {
@@ -295,7 +325,7 @@
   width: 8px;
   height: 8px;
   border-radius: var(--m3e-sys-shape-corner-full);
-  background: var(--m3e-sys-color-primary);
+  background: var(--row-accent);
   flex: 0 0 auto;
 }
 
@@ -315,18 +345,11 @@
   transform: translateY(-50%);
   align-items: center;
   gap: 2px;
-  padding: 2px 4px;
+  padding: 2px 6px 2px 28px;
   border-radius: var(--m3e-sys-shape-corner-full);
-  background: var(--m3e-sys-color-surface-container-low);
+  background: linear-gradient(to right, transparent 0%, var(--row-bg) 24px, var(--row-bg) 100%);
+  color: var(--row-fg);
   z-index: 2;
-}
-
-.rowActive .hoverActions {
-  background: var(--m3e-sys-color-secondary-container);
-}
-
-.rowSelected .hoverActions {
-  background: var(--m3e-sys-color-primary-container);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -342,5 +365,5 @@
 }
 
 .starActive {
-  color: var(--m3e-sys-color-primary);
+  color: var(--row-accent);
 }

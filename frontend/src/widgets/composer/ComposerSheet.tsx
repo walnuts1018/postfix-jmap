@@ -7,7 +7,6 @@ import {
   Menu,
   MenuItem,
   MenuTrigger,
-  TextField,
   useWindowSizeClass,
 } from "@kyralabs/m3exp-web/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -55,6 +54,10 @@ interface ComposerSheetProps {
   onSent?: () => void;
 }
 
+interface LocalAttachment extends ComposerAttachment {
+  file?: File;
+}
+
 function parseAddresses(raw: string): string[] {
   return raw
     .split(/[,;\s]+/)
@@ -97,7 +100,7 @@ export function ComposerSheet({
     initial?.htmlBody ?? (initial?.plainBody ? plainTextToHtml(initial.plainBody) : ""),
   );
   const [plainBody, setPlainBody] = useState(initial?.plainBody ?? "");
-  const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
+  const [attachments, setAttachments] = useState<LocalAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -151,7 +154,12 @@ export function ComposerSheet({
         ...(sanitizedHtml ? { htmlBody: sanitizedHtml } : {}),
         draftMailboxId: draftMailbox.id,
         ...(draftIdRef.current ? { previousDraftId: draftIdRef.current } : {}),
-        attachments,
+        attachments: attachments.map(({ blobId, name, type, size }) => ({
+          blobId,
+          name,
+          type,
+          size,
+        })),
       })
         .then((newId) => {
           if (newId) draftIdRef.current = newId;
@@ -194,6 +202,7 @@ export function ComposerSheet({
               name: file.name,
               type: uploaded.type,
               size: uploaded.size,
+              file,
             };
           }),
         );
@@ -206,6 +215,48 @@ export function ComposerSheet({
       }
     },
     [activeAccount, t],
+  );
+
+  const handleAccountChange = useCallback(
+    async (nextId: string) => {
+      if (nextId === accountId) return;
+      setAccountId(nextId);
+      draftIdRef.current = undefined;
+      lastSavedPayloadRef.current = "";
+      setDraftState("idle");
+
+      if (attachments.length === 0) return;
+      setUploading(true);
+      setError(null);
+      try {
+        const reuploaded: LocalAttachment[] = [];
+        let dropped = 0;
+        for (const att of attachments) {
+          if (!att.file) {
+            dropped += 1;
+            continue;
+          }
+          const uploaded = await uploadBlob(nextId, att.file);
+          reuploaded.push({
+            blobId: uploaded.blobId,
+            name: att.name,
+            type: uploaded.type,
+            size: uploaded.size,
+            file: att.file,
+          });
+        }
+        setAttachments(reuploaded);
+        if (dropped > 0) {
+          showMessage(t("composer.uploadFailed"));
+        }
+      } catch (err) {
+        setAttachments([]);
+        setError(err instanceof Error ? err.message : t("composer.uploadFailed"));
+      } finally {
+        setUploading(false);
+      }
+    },
+    [accountId, attachments, showMessage, t],
   );
 
   const handleSend = useCallback(async () => {
@@ -239,7 +290,12 @@ export function ComposerSheet({
         draftMailboxId: draftMailbox.id,
         sentMailboxId: sentMailbox.id,
         ...(draftIdRef.current ? { previousDraftId: draftIdRef.current } : {}),
-        attachments,
+        attachments: attachments.map(({ blobId, name, type, size }) => ({
+          blobId,
+          name,
+          type,
+          size,
+        })),
       });
       showMessage(t("mail.undo.sending"));
       onSent?.();
@@ -273,32 +329,36 @@ export function ComposerSheet({
 
   const title = t(initial?.titleKey ?? "composer.title");
 
+  const draftStatusText =
+    draftState === "saving"
+      ? t("composer.draftSaving")
+      : draftState === "saved"
+        ? t("composer.draftSaved")
+        : draftState === "error"
+          ? t("composer.draftSaveFailed")
+          : "";
+
   const composerContent = (
     <>
       <div className={styles.fields}>
         {sendableAccounts.length > 1 && activeAccount ? (
-          <div className={styles.toRow}>
+          <div className={styles.fieldRow}>
+            <span className={styles.fieldLabel}>{t("mail.headers.from")}</span>
             <MenuTrigger>
-              <Button
-                variant="outlined"
-                size="s"
-                trailingIcon={<Icon name="expand_more" />}
+              <button
+                type="button"
+                className={styles.fromTrigger}
                 aria-label={t("mail.headers.from")}
               >
-                {`${t("mail.headers.from")}: ${activeAccount.address}`}
-              </Button>
+                <span className={styles.fromAddress}>{activeAccount.address}</span>
+                <Icon name="expand_more" opticalSize={18} />
+              </button>
               <Menu
                 aria-label={t("mail.headers.from")}
                 selectionMode="single"
                 selectedKeys={[activeAccount.id]}
                 onAction={(key) => {
-                  const nextId = String(key);
-                  if (nextId !== accountId) {
-                    setAccountId(nextId);
-                    draftIdRef.current = undefined;
-                    lastSavedPayloadRef.current = "";
-                    setDraftState("idle");
-                  }
+                  void handleAccountChange(String(key));
                 }}
               >
                 {sendableAccounts.map((acc) => (
@@ -310,20 +370,22 @@ export function ComposerSheet({
             </MenuTrigger>
           </div>
         ) : null}
-        <div className={styles.toRow}>
-          <TextField
-            className={styles.toField}
-            variant="outlined"
-            label={t("composer.to")}
+        <div className={styles.fieldRow}>
+          <label className={styles.fieldLabel} htmlFor="composer-to">
+            {t("composer.to")}
+          </label>
+          <input
+            id="composer-to"
+            className={styles.fieldInput}
+            type="email"
             placeholder={t("composer.toPlaceholder")}
             value={to}
-            onChange={setTo}
-            type="email"
+            onChange={(e) => setTo(e.target.value)}
           />
           <Button
             className={styles.ccToggle}
             variant="text"
-            size="s"
+            size="xs"
             icon={<Icon name={showCcBcc ? "expand_less" : "expand_more"} />}
             onPress={() => setShowCcBcc((prev) => !prev)}
             aria-expanded={showCcBcc}
@@ -333,31 +395,47 @@ export function ComposerSheet({
         </div>
         {showCcBcc ? (
           <>
-            <TextField
-              variant="outlined"
-              label={t("composer.cc")}
-              placeholder={t("composer.toPlaceholder")}
-              value={cc}
-              onChange={setCc}
-              type="email"
-            />
-            <TextField
-              variant="outlined"
-              label={t("composer.bcc")}
-              placeholder={t("composer.toPlaceholder")}
-              value={bcc}
-              onChange={setBcc}
-              type="email"
-            />
+            <div className={styles.fieldRow}>
+              <label className={styles.fieldLabel} htmlFor="composer-cc">
+                {t("composer.cc")}
+              </label>
+              <input
+                id="composer-cc"
+                className={styles.fieldInput}
+                type="email"
+                placeholder={t("composer.toPlaceholder")}
+                value={cc}
+                onChange={(e) => setCc(e.target.value)}
+              />
+            </div>
+            <div className={styles.fieldRow}>
+              <label className={styles.fieldLabel} htmlFor="composer-bcc">
+                {t("composer.bcc")}
+              </label>
+              <input
+                id="composer-bcc"
+                className={styles.fieldInput}
+                type="email"
+                placeholder={t("composer.toPlaceholder")}
+                value={bcc}
+                onChange={(e) => setBcc(e.target.value)}
+              />
+            </div>
           </>
         ) : null}
-        <TextField
-          variant="outlined"
-          label={t("composer.subject")}
-          placeholder={t("composer.subjectPlaceholder")}
-          value={subject}
-          onChange={setSubject}
-        />
+        <div className={styles.fieldRow}>
+          <label className={styles.fieldLabel} htmlFor="composer-subject">
+            {t("composer.subject")}
+          </label>
+          <input
+            id="composer-subject"
+            className={styles.fieldInput}
+            type="text"
+            placeholder={t("composer.subjectPlaceholder")}
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+          />
+        </div>
       </div>
 
       <RichTextEditor
@@ -447,10 +525,17 @@ export function ComposerSheet({
             >
               {t("composer.attach")}
             </Button>
-            {draftState === "saving" ? (
-              <span className={styles.draftStatus}>{t("composer.draftSaving")}</span>
-            ) : draftState === "saved" ? (
-              <span className={styles.draftStatus}>{t("composer.draftSaved")}</span>
+            {draftStatusText ? (
+              <output
+                className={[
+                  styles.draftStatus,
+                  draftState === "error" ? styles.draftStatusError : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              >
+                {draftStatusText}
+              </output>
             ) : null}
           </div>
         </div>
@@ -520,14 +605,12 @@ export function ComposerSheet({
                 <Icon name="attach_file" />
               </IconButton>
             </div>
-            <output className={styles.draftStatus}>
-              {draftState === "saving"
-                ? t("composer.draftSaving")
-                : draftState === "saved"
-                  ? t("composer.draftSaved")
-                  : draftState === "error"
-                    ? t("composer.draftSaveFailed")
-                    : (activeAccount?.address ?? "")}
+            <output
+              className={[styles.draftStatus, draftState === "error" ? styles.draftStatusError : ""]
+                .filter(Boolean)
+                .join(" ")}
+            >
+              {draftStatusText || (activeAccount?.address ?? "")}
             </output>
           </div>
         </>

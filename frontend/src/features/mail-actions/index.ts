@@ -1,3 +1,5 @@
+import type { InfiniteData } from "@tanstack/react-query";
+
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,29 +11,27 @@ import {
   type JMAPMailbox,
   moveEmailsToMailbox,
   type ThreadListItemData,
-  type ThreadQueryResult,
   updateEmailsKeywords,
 } from "#/shared/api";
 
-function isThreadItemArray(value: unknown): value is ThreadListItemData[] {
-  return (
-    Array.isArray(value) &&
-    (value.length === 0 ||
-      (typeof value[0] === "object" &&
-        value[0] !== null &&
-        "accountId" in value[0] &&
-        "email" in value[0]))
-  );
+interface ThreadInfinitePage {
+  items: ThreadListItemData[];
+  total: number | null;
+  nextPosition: number | null;
 }
 
-function isThreadQueryResult(value: unknown): value is ThreadQueryResult {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "items" in value &&
-    Array.isArray(value.items) &&
-    "total" in value
-  );
+function isThreadInfiniteData(value: unknown): value is InfiniteData<ThreadInfinitePage> {
+  if (typeof value !== "object" || value === null) return false;
+  if (!("pages" in value) || !("pageParams" in value)) return false;
+  return Array.isArray(value.pages) && Array.isArray(value.pageParams);
+}
+
+function itemMatchesTargetSet(item: ThreadListItemData, targetSet: Set<string>): boolean {
+  if (targetSet.has(`${item.accountId}::${item.email.id}`)) return true;
+  for (const id of item.threadEmailIds) {
+    if (targetSet.has(`${item.accountId}::${id}`)) return true;
+  }
+  return false;
 }
 
 function removeIdsFromCache(
@@ -47,21 +47,17 @@ function removeIdsFromCache(
   for (const [key, data] of queryClient.getQueriesData({ queryKey: THREADS_QUERY_KEY })) {
     if (!data) continue;
     snapshots.push([key, data]);
-    if (isThreadItemArray(data)) {
-      const filtered = data.filter((item) => !targetSet.has(`${item.accountId}::${item.email.id}`));
-      queryClient.setQueryData(key, filtered);
-    } else if (isThreadQueryResult(data)) {
-      const filtered = data.items.filter(
-        (item) => !targetSet.has(`${item.accountId}::${item.email.id}`),
-      );
-      queryClient.setQueryData(key, {
-        ...data,
-        items: filtered,
-        total:
-          data.total !== null
-            ? Math.max(0, data.total - (data.items.length - filtered.length))
-            : null,
+    if (isThreadInfiniteData(data)) {
+      let removedTotal = 0;
+      const pages = data.pages.map((page) => {
+        const filtered = page.items.filter((item) => !itemMatchesTargetSet(item, targetSet));
+        removedTotal += page.items.length - filtered.length;
+        return { ...page, items: filtered };
       });
+      const updatedPages = pages.map((page) =>
+        page.total !== null ? { ...page, total: Math.max(0, page.total - removedTotal) } : page,
+      );
+      queryClient.setQueryData(key, { ...data, pages: updatedPages });
     }
   }
   return snapshots;
@@ -75,7 +71,9 @@ function patchKeywordsInCache(
 ): void {
   const idSet = new Set(emailIds);
   const updateItem = (item: ThreadListItemData): ThreadListItemData => {
-    if (item.accountId !== accountId || !idSet.has(item.email.id)) return item;
+    if (item.accountId !== accountId) return item;
+    const matches = idSet.has(item.email.id) || item.threadEmailIds.some((id) => idSet.has(id));
+    if (!matches) return item;
     const nextKeywords = { ...item.email.keywords };
     for (const [k, v] of Object.entries(patch)) {
       if (v) nextKeywords[k] = true;
@@ -86,10 +84,14 @@ function patchKeywordsInCache(
 
   for (const [key, data] of queryClient.getQueriesData({ queryKey: THREADS_QUERY_KEY })) {
     if (!data) continue;
-    if (isThreadItemArray(data)) {
-      queryClient.setQueryData(key, data.map(updateItem));
-    } else if (isThreadQueryResult(data)) {
-      queryClient.setQueryData(key, { ...data, items: data.items.map(updateItem) });
+    if (isThreadInfiniteData(data)) {
+      queryClient.setQueryData(key, {
+        ...data,
+        pages: data.pages.map((page) => ({
+          ...page,
+          items: page.items.map(updateItem),
+        })),
+      });
     }
   }
 }

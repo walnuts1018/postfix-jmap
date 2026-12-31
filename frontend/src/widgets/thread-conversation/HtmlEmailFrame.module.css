@@ -25,13 +25,16 @@
 
 .frame {
   width: 100%;
-  min-height: 120px;
-  height: 200px;
-  border: 1px solid var(--m3e-sys-color-outline-variant);
-  border-radius: var(--m3e-sys-shape-corner-medium);
-  background: #fff;
+  min-height: 48px;
+  height: 120px;
+  border: none;
+  border-radius: var(--m3e-sys-shape-corner-small);
+  background: transparent;
+  display: block;
 }
 
-.frameDark {
-  background: #1b1b1f;
+.frameForcedLight {
+  background: #fff;
+  padding: 12px;
+  border-radius: var(--m3e-sys-shape-corner-medium);
 }

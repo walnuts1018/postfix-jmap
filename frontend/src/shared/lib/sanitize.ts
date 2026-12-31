@@ -207,19 +207,29 @@ export interface BuildSrcDocOptions {
   darkMode?: boolean;
 }
 
+export interface EmailFramePalette {
+  textColor: string;
+  bgColor: string;
+  mutedColor: string;
+  borderColor: string;
+  codeBg: string;
+  linkColor: string;
+}
+
 export function buildSandboxedSrcDoc(
   sanitizedBodyHtml: string,
   allowExternalImages = false,
   locale: string = DEFAULT_LOCALE,
   darkMode = false,
+  palette?: EmailFramePalette,
 ): string {
   const documentLocale: LocaleCode = resolveLocale(locale) ?? DEFAULT_LOCALE;
-  const textColor = darkMode ? "#e3e2e6" : "#1a1c1e";
-  const bgColor = darkMode ? "#1b1b1f" : "#ffffff";
-  const mutedColor = darkMode ? "#c4c6d0" : "#44474e";
-  const borderColor = darkMode ? "#44474e" : "#e0e2ec";
-  const codeBg = darkMode ? "#2b2c31" : "#f2f4f8";
-  const linkColor = darkMode ? "#a8c7fa" : "#0b57d0";
+  const textColor = palette?.textColor ?? (darkMode ? "#dce5ff" : "#1a1c1e");
+  const bgColor = palette?.bgColor ?? (darkMode ? "#10192c" : "#ffffff");
+  const mutedColor = palette?.mutedColor ?? (darkMode ? "#9eabcb" : "#44474e");
+  const borderColor = palette?.borderColor ?? (darkMode ? "#3b4863" : "#e0e2ec");
+  const codeBg = palette?.codeBg ?? (darkMode ? "#18263f" : "#f2f4f8");
+  const linkColor = palette?.linkColor ?? (darkMode ? "#b1c9ff" : "#0b57d0");
 
   return `<!doctype html>
 <html lang="${documentLocale}">
@@ -231,7 +241,7 @@ export function buildSandboxedSrcDoc(
 <style>
   html, body {
     margin: 0;
-    padding: 16px 20px 28px;
+    padding: 0;
     font-family: "Google Sans Flex", "Noto Sans JP", ui-sans-serif, system-ui, -apple-system, sans-serif;
     font-size: 14px;
     line-height: 1.65;
@@ -240,6 +250,7 @@ export function buildSandboxedSrcDoc(
     overflow-wrap: break-word;
     -webkit-font-smoothing: antialiased;
   }
+  #mail-root { padding: 4px 0 8px; }
   img { max-width: 100%; height: auto; border-radius: 8px; }
   pre, code { font-family: "Google Sans Code", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
   pre { overflow-x: auto; padding: 12px 14px; background: ${codeBg}; border: 1px solid ${borderColor}; border-radius: 10px; }
@@ -249,6 +260,6 @@ export function buildSandboxedSrcDoc(
   hr { border: 0; border-top: 1px solid ${borderColor}; margin: 16px 0; }
 </style>
 </head>
-<body>${sanitizedBodyHtml}</body>
+<body><div id="mail-root">${sanitizedBodyHtml}</div></body>
 </html>`;
 }

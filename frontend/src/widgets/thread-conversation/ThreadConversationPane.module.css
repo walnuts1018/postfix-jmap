@@ -3,7 +3,7 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--m3e-sys-color-surface-container-lowest);
+  background: var(--m3e-sys-color-surface-container-low);
   color: var(--m3e-sys-color-on-surface);
 }
 
@@ -47,7 +47,17 @@
 
 .messageCard {
   padding: 16px;
-  background: var(--m3e-sys-color-surface);
+  background: var(--m3e-sys-color-surface-container-lowest);
+}
+
+:root[data-theme="dark"] .messageCard {
+  background: var(--m3e-sys-color-surface-container);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .messageCard {
+    background: var(--m3e-sys-color-surface-container);
+  }
 }
 
 .messageHeader {
