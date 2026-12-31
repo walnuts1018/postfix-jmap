@@ -31,6 +31,7 @@
   overflow: hidden;
   border-radius: var(--m3e-sys-shape-corner-large);
   margin: 0 8px;
+  touch-action: pan-y;
 }
 
 .swipeBg {
@@ -223,6 +224,7 @@
   color: inherit;
   cursor: pointer;
   font: inherit;
+  touch-action: pan-y;
 }
 
 .topLine {

@@ -1,11 +1,5 @@
 import { Icon, IconButton } from "@kyralabs/m3exp-web/react";
-import {
-  type PointerEvent as ReactPointerEvent,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { DensityMode, MailAccount, SwipeAction, ThreadListItemData } from "#/shared/api";
@@ -32,7 +26,7 @@ interface ThreadListItemProps {
   onSwipeAction: (item: ThreadListItemData, action: SwipeAction) => void;
 }
 
-const DIRECTION_LOCK_SLOP = 12;
+const DIRECTION_LOCK_SLOP = 10;
 const SLIDE_OUT_MS = 220;
 const COLLAPSE_MS = 200;
 
@@ -95,10 +89,12 @@ export function ThreadListItem({
   const rowRef = useRef<HTMLDivElement | null>(null);
   const startXRef = useRef<number | null>(null);
   const startYRef = useRef<number | null>(null);
-  const pointerIdRef = useRef<number | null>(null);
+  const touchIdRef = useRef<number | null>(null);
   const lockedRef = useRef<"horizontal" | "vertical" | null>(null);
   const swipedRef = useRef(false);
   const dragXRef = useRef(0);
+  const thresholdRef = useRef(140);
+  const phaseRef = useRef<SwipePhase>("idle");
   const slideTimerRef = useRef<number | null>(null);
   const collapseTimerRef = useRef<number | null>(null);
   const resetTimerRef = useRef<number | null>(null);
@@ -107,6 +103,10 @@ export function ThreadListItem({
   const [dragX, setDragX] = useState(0);
   const [exitDir, setExitDir] = useState<"left" | "right" | null>(null);
   const [threshold, setThreshold] = useState(140);
+
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
 
   useEffect(() => {
     return () => {
@@ -119,7 +119,7 @@ export function ThreadListItem({
   const resetGesture = useCallback(() => {
     startXRef.current = null;
     startYRef.current = null;
-    pointerIdRef.current = null;
+    touchIdRef.current = null;
     lockedRef.current = null;
     dragXRef.current = 0;
   }, []);
@@ -128,6 +128,7 @@ export function ThreadListItem({
     (action: SwipeAction, direction: "left" | "right") => {
       if (!isRemovalAction(action) || prefersReducedMotion()) {
         resetGesture();
+        phaseRef.current = "idle";
         setPhase("idle");
         setDragX(0);
         setExitDir(null);
@@ -137,14 +138,17 @@ export function ThreadListItem({
 
       resetGesture();
       setExitDir(direction);
+      phaseRef.current = "slidingOut";
       setPhase("slidingOut");
 
       slideTimerRef.current = window.setTimeout(() => {
+        phaseRef.current = "collapsing";
         setPhase("collapsing");
         collapseTimerRef.current = window.setTimeout(() => {
           onSwipeAction(item, action);
           // Failsafe: if the row stays mounted (e.g. missing archive mailbox), restore it.
           resetTimerRef.current = window.setTimeout(() => {
+            phaseRef.current = "idle";
             setPhase("idle");
             setExitDir(null);
             setDragX(0);
@@ -155,100 +159,138 @@ export function ThreadListItem({
     [item, onSwipeAction, resetGesture],
   );
 
-  const clampDrag = (raw: number): number => {
-    if (raw > 0 && swipeRightAction === "none") return 0;
-    if (raw < 0 && swipeLeftAction === "none") return 0;
-    return raw;
-  };
+  const clampDrag = useCallback(
+    (raw: number): number => {
+      if (raw > 0 && swipeRightAction === "none") return 0;
+      if (raw < 0 && swipeLeftAction === "none") return 0;
+      return raw;
+    },
+    [swipeLeftAction, swipeRightAction],
+  );
 
-  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== "touch") return;
-    if (phase === "slidingOut" || phase === "collapsing") return;
-    startXRef.current = e.clientX;
-    startYRef.current = e.clientY;
-    pointerIdRef.current = e.pointerId;
-    lockedRef.current = null;
-    swipedRef.current = false;
-    dragXRef.current = 0;
-    const width = wrapRef.current?.getBoundingClientRect().width ?? 360;
-    setThreshold(getSwipeThreshold(width));
-  };
+  const swipeRightRef = useRef(swipeRightAction);
+  const swipeLeftRef = useRef(swipeLeftAction);
+  const clampDragRef = useRef(clampDrag);
+  const triggerActionRef = useRef(triggerAnimatedAction);
 
-  const handlePointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (pointerIdRef.current !== e.pointerId) return;
-    if (startXRef.current === null || startYRef.current === null) return;
-    if (lockedRef.current === "vertical") return;
+  useEffect(() => {
+    swipeRightRef.current = swipeRightAction;
+    swipeLeftRef.current = swipeLeftAction;
+    clampDragRef.current = clampDrag;
+    triggerActionRef.current = triggerAnimatedAction;
+  }, [clampDrag, swipeLeftAction, swipeRightAction, triggerAnimatedAction]);
 
-    const dx = e.clientX - startXRef.current;
-    const dy = e.clientY - startYRef.current;
+  // Use native touch events with passive: false so horizontal swipes win over PullToRefresh
+  // and vertical scroll on iOS Safari / Android Chrome without pointer-capture cancellation.
+  useEffect(() => {
+    const el = rowRef.current;
+    if (!el) return;
 
-    if (lockedRef.current === null) {
-      if (Math.abs(dx) < DIRECTION_LOCK_SLOP && Math.abs(dy) < DIRECTION_LOCK_SLOP) return;
-      if (Math.abs(dx) > Math.abs(dy) * 1.5) {
-        const clamped = clampDrag(dx);
-        if (clamped === 0) {
-          lockedRef.current = "vertical";
-          return;
-        }
-        lockedRef.current = "horizontal";
-        swipedRef.current = true;
-        setPhase("dragging");
-        e.currentTarget.setPointerCapture(e.pointerId);
-      } else {
-        lockedRef.current = "vertical";
-        return;
+    const findTouch = (list: TouchList, id: number): Touch | undefined => {
+      for (const touch of Array.from(list)) {
+        if (touch.identifier === id) return touch;
       }
-    }
+      return undefined;
+    };
 
-    const clamped = clampDrag(dx);
-    dragXRef.current = clamped;
-    setDragX(clamped);
-  };
-
-  const finishDrag = useCallback(
-    (allowCommit: boolean) => {
-      if (phase === "slidingOut" || phase === "collapsing") return;
+    const finish = (allowCommit: boolean) => {
+      if (phaseRef.current === "slidingOut" || phaseRef.current === "collapsing") return;
       const finalX = dragXRef.current;
       const wasHorizontal = lockedRef.current === "horizontal";
+      const currentThreshold = thresholdRef.current;
 
       if (allowCommit && wasHorizontal) {
-        if (finalX >= threshold && swipeRightAction !== "none") {
-          triggerAnimatedAction(swipeRightAction, "right");
+        if (finalX >= currentThreshold && swipeRightRef.current !== "none") {
+          triggerActionRef.current(swipeRightRef.current, "right");
           return;
         }
-        if (finalX <= -threshold && swipeLeftAction !== "none") {
-          triggerAnimatedAction(swipeLeftAction, "left");
+        if (finalX <= -currentThreshold && swipeLeftRef.current !== "none") {
+          triggerActionRef.current(swipeLeftRef.current, "left");
           return;
         }
       }
 
       resetGesture();
+      phaseRef.current = "idle";
       setPhase("idle");
       setDragX(0);
-    },
-    [phase, resetGesture, swipeLeftAction, swipeRightAction, threshold, triggerAnimatedAction],
-  );
-
-  const handlePointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (pointerIdRef.current !== e.pointerId) return;
-    finishDrag(true);
-  };
-
-  const handlePointerCancel = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (pointerIdRef.current !== e.pointerId) return;
-    finishDrag(false);
-  };
-
-  useEffect(() => {
-    const el = rowRef.current;
-    if (!el) return;
-    const onLostCapture = (e: PointerEvent) => {
-      if (pointerIdRef.current !== e.pointerId) return;
-      finishDrag(false);
     };
-    el.addEventListener("lostpointercapture", onLostCapture);
-    return () => el.removeEventListener("lostpointercapture", onLostCapture);
-  }, [finishDrag]);
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      if (phaseRef.current === "slidingOut" || phaseRef.current === "collapsing") return;
+      const touch = e.touches[0];
+      if (!touch) return;
+      startXRef.current = touch.clientX;
+      startYRef.current = touch.clientY;
+      touchIdRef.current = touch.identifier;
+      lockedRef.current = null;
+      swipedRef.current = false;
+      dragXRef.current = 0;
+      const width = wrapRef.current?.getBoundingClientRect().width ?? 360;
+      const nextThreshold = getSwipeThreshold(width);
+      thresholdRef.current = nextThreshold;
+      setThreshold(nextThreshold);
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (touchIdRef.current === null) return;
+      if (startXRef.current === null || startYRef.current === null) return;
+      if (lockedRef.current === "vertical") return;
+      const touch = findTouch(e.touches, touchIdRef.current);
+      if (!touch) return;
+
+      const dx = touch.clientX - startXRef.current;
+      const dy = touch.clientY - startYRef.current;
+
+      if (lockedRef.current === null) {
+        if (Math.abs(dx) < DIRECTION_LOCK_SLOP && Math.abs(dy) < DIRECTION_LOCK_SLOP) return;
+        if (Math.abs(dx) > Math.abs(dy) * 1.25) {
+          const clamped = clampDragRef.current(dx);
+          if (clamped === 0) {
+            lockedRef.current = "vertical";
+            return;
+          }
+          lockedRef.current = "horizontal";
+          swipedRef.current = true;
+          phaseRef.current = "dragging";
+          setPhase("dragging");
+        } else {
+          lockedRef.current = "vertical";
+          return;
+        }
+      }
+
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      const clamped = clampDragRef.current(dx);
+      dragXRef.current = clamped;
+      setDragX(clamped);
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (touchIdRef.current === null) return;
+      if (!findTouch(e.changedTouches, touchIdRef.current)) return;
+      finish(true);
+    };
+
+    const onTouchCancel = (e: TouchEvent) => {
+      if (touchIdRef.current === null) return;
+      if (!findTouch(e.changedTouches, touchIdRef.current)) return;
+      finish(false);
+    };
+
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchmove", onTouchMove, { passive: false });
+    el.addEventListener("touchend", onTouchEnd, { passive: true });
+    el.addEventListener("touchcancel", onTouchCancel, { passive: true });
+    return () => {
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+      el.removeEventListener("touchend", onTouchEnd);
+      el.removeEventListener("touchcancel", onTouchCancel);
+    };
+  }, [resetGesture]);
 
   const effectiveDir = exitDir ?? (dragX > 0 ? "right" : dragX < 0 ? "left" : null);
   const activeSwipeAction =
@@ -312,10 +354,6 @@ export function ThreadListItem({
             ref={rowRef}
             className={rowClass}
             style={phase === "dragging" ? { transform: `translateX(${dragX}px)` } : undefined}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerCancel}
           >
             <button
               type="button"
