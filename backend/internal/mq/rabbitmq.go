@@ -69,21 +69,21 @@ func DeclareTopology(ch *amqp.Channel) error {
 		return fmt.Errorf("declare exchange %s: %w", ExchangeEvents, err)
 	}
 
-	if _, err := ch.QueueDeclare(QueueOutbound, true, false, false, false, nil); err != nil {
+	if _, err := ch.QueueDeclare(QueueOutbound, true, false, false, false, quorumQueueArgs(nil)); err != nil {
 		return fmt.Errorf("declare queue %s: %w", QueueOutbound, err)
 	}
 	if err := ch.QueueBind(QueueOutbound, RoutingOutbound, ExchangeOutbound, false, nil); err != nil {
 		return fmt.Errorf("bind queue %s: %w", QueueOutbound, err)
 	}
 
-	if _, err := ch.QueueDeclare(QueueOutboundDead, true, false, false, false, nil); err != nil {
+	if _, err := ch.QueueDeclare(QueueOutboundDead, true, false, false, false, quorumQueueArgs(nil)); err != nil {
 		return fmt.Errorf("declare queue %s: %w", QueueOutboundDead, err)
 	}
 	if err := ch.QueueBind(QueueOutboundDead, RoutingDead, ExchangeOutboundDLX, false, nil); err != nil {
 		return fmt.Errorf("bind queue %s: %w", QueueOutboundDead, err)
 	}
 
-	if _, err := ch.QueueDeclare(QueuePush, true, false, false, false, nil); err != nil {
+	if _, err := ch.QueueDeclare(QueuePush, true, false, false, false, quorumQueueArgs(nil)); err != nil {
 		return fmt.Errorf("declare queue %s: %w", QueuePush, err)
 	}
 	if err := ch.QueueBind(QueuePush, RoutingPush, ExchangeEvents, false, nil); err != nil {
@@ -91,11 +91,11 @@ func DeclareTopology(ch *amqp.Channel) error {
 	}
 
 	for _, tier := range RetryTiers {
-		args := amqp.Table{
+		args := quorumQueueArgs(amqp.Table{
 			"x-message-ttl":             tier.TTL.Milliseconds(),
 			"x-dead-letter-exchange":    ExchangeOutbound,
 			"x-dead-letter-routing-key": RoutingOutbound,
-		}
+		})
 		if _, err := ch.QueueDeclare(tier.Queue, true, false, false, false, args); err != nil {
 			return fmt.Errorf("declare retry queue %s: %w", tier.Queue, err)
 		}
@@ -104,6 +104,14 @@ func DeclareTopology(ch *amqp.Channel) error {
 		}
 	}
 	return nil
+}
+
+func quorumQueueArgs(base amqp.Table) amqp.Table {
+	args := amqp.Table{"x-queue-type": "quorum"}
+	for k, v := range base {
+		args[k] = v
+	}
+	return args
 }
 
 // PublishJSON publishes a persistent JSON payload to the specified exchange and routing key.
@@ -121,9 +129,10 @@ func PublishJSON(ctx context.Context, ch *amqp.Channel, exchange, routingKey str
 }
 
 // BindStateChangeQueue creates an exclusive auto-delete queue for an API pod.
+// Quorum queues do not support exclusive, auto-delete, or non-durable queues.
 func BindStateChangeQueue(ch *amqp.Channel, podName string) (string, error) {
 	queueName := fmt.Sprintf("mail.events.api.%s", podName)
-	q, err := ch.QueueDeclare(queueName, false, true, true, false, nil)
+	q, err := ch.QueueDeclare(queueName, false, true, true, false, amqp.Table{"x-queue-type": "classic"})
 	if err != nil {
 		return "", fmt.Errorf("declare state queue %s: %w", queueName, err)
 	}
